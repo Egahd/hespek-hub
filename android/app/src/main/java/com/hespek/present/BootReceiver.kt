@@ -6,6 +6,11 @@ import android.content.Intent
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        try {
+            Weekly.schedule(context)
+            PresenceWidget.refresh(context)
+        } catch (_: Exception) {
+        }
         if (Prefs.isEnabled(context)) {
             try {
                 GuardService.start(context)

@@ -1,5 +1,7 @@
 package com.hespek.present
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,13 +41,41 @@ fun SettingsScreen(onBack: () -> Unit) {
     var style by remember { mutableStateOf(Prefs.style(c)) }
     var secs by remember { mutableFloatStateOf(Prefs.quickSeconds(c).toFloat()) }
     var ask by remember { mutableStateOf(Prefs.askDuration(c)) }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        message = try {
+            c.contentResolver.openOutputStream(uri)?.use { it.write(Prefs.exportJson(c).toByteArray()) }
+            "Backed up ✓"
+        } catch (e: Exception) {
+            "Backup failed: ${e.message}"
+        }
+    }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        message = try {
+            val text = c.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
+                ?: error("Couldn't read the file")
+            Prefs.importJson(c, text)
+            style = Prefs.style(c)
+            secs = Prefs.quickSeconds(c).toFloat()
+            ask = Prefs.askDuration(c)
+            PresenceWidget.refresh(c)
+            "Restored ✓ — your plant and stats are back."
+        } catch (e: Exception) {
+            "Restore failed: ${e.message}"
+        }
+    }
 
     Column(
         Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
         TextButton(onClick = onBack) { Text("← Back", color = P.Leaf) }
-        Text("Pause style", color = P.Text, fontSize = 26.sp, fontWeight = FontWeight.Medium)
+        Text("Settings", color = P.Text, fontSize = 26.sp, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(16.dp))
+        Section("Pause style")
         Spacer(Modifier.height(16.dp))
 
         StyleOption(
@@ -94,6 +124,26 @@ fun SettingsScreen(onBack: () -> Unit) {
                     )
                 }
             }
+        }
+        Spacer(Modifier.height(24.dp))
+        Section("Backup & restore")
+        Card {
+            Text(
+                "Save your plant, stats and settings to a file (e.g. in Drive) so a new phone or reinstall " +
+                    "doesn't start from zero.",
+                color = P.Muted, fontSize = 13.sp, lineHeight = 18.sp,
+            )
+            Spacer(Modifier.height(10.dp))
+            Row {
+                TextButton(onClick = {
+                    val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+                    exporter.launch("present-backup-$day.json")
+                }) { Text("Back up now", color = P.Leaf) }
+                TextButton(onClick = { importer.launch(arrayOf("application/json", "text/plain", "*/*")) }) {
+                    Text("Restore…", color = P.Leaf)
+                }
+            }
+            if (message != null) Text(message!!, color = P.Sun, fontSize = 13.sp)
         }
         Spacer(Modifier.height(24.dp))
     }

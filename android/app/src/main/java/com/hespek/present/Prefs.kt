@@ -2,7 +2,10 @@ package com.hespek.present
 
 import android.content.Context
 import android.content.SharedPreferences
+import org.json.JSONArray
+import org.json.JSONObject
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -56,6 +59,7 @@ object Prefs {
         inc(c, kBack())
         inc(c, K_BACK_TOTAL)
         if (pkg != null) log(c, pkg, BACK)
+        PresenceWidget.refresh(c)
     }
 
     // ── Intervention settings
@@ -93,6 +97,101 @@ object Prefs {
     fun attempts24h(c: Context, pkg: String): Int {
         val since = System.currentTimeMillis() - 24L * 3600 * 1000
         return events(c).count { it.pkg == pkg && it.kind == ATTEMPT && it.time >= since }
+    }
+
+    // ── Focus hours: guarded apps are blocked (hold to override) inside this window.
+    fun focusOn(c: Context) = sp(c).getBoolean("focus_on", false)
+    fun setFocusOn(c: Context, v: Boolean) = sp(c).edit().putBoolean("focus_on", v).apply()
+    fun focusStart(c: Context) = sp(c).getInt("focus_start", 9)     // hour 0..23
+    fun focusEnd(c: Context) = sp(c).getInt("focus_end", 17)
+    fun setFocusHours(c: Context, start: Int, end: Int) =
+        sp(c).edit().putInt("focus_start", start).putInt("focus_end", end).apply()
+    fun focusWeekdaysOnly(c: Context) = sp(c).getBoolean("focus_weekdays", true)
+    fun setFocusWeekdaysOnly(c: Context, v: Boolean) = sp(c).edit().putBoolean("focus_weekdays", v).apply()
+
+    fun inFocus(c: Context, now: Calendar = Calendar.getInstance()): Boolean {
+        if (!focusOn(c)) return false
+        val dow = now.get(Calendar.DAY_OF_WEEK)
+        if (focusWeekdaysOnly(c) && (dow == Calendar.SATURDAY || dow == Calendar.SUNDAY)) return false
+        val h = now.get(Calendar.HOUR_OF_DAY)
+        val a = focusStart(c)
+        val b = focusEnd(c)
+        return if (a == b) false else if (a < b) h in a until b else (h >= a || h < b)
+    }
+
+    // ── Daily allowance (minutes per app per day; 0 = no allowance)
+    fun allowance(c: Context, pkg: String) = sp(c).getInt("allow_$pkg", 0)
+    fun setAllowance(c: Context, pkg: String, minutes: Int) = sp(c).edit().putInt("allow_$pkg", minutes).apply()
+    /** Whether we've already interrupted a session today because the allowance ran out. */
+    fun overNotified(c: Context, pkg: String) = sp(c).getBoolean("over_${pkg}_${today()}", false)
+    fun setOverNotified(c: Context, pkg: String) = sp(c).edit().putBoolean("over_${pkg}_${today()}", true).apply()
+
+    // ── Plant stage, from lifetime "chose life" total.
+    val STAGES = listOf("Seed", "Sprout", "Seedling", "Flowering", "Young tree", "Tree")
+    private val STAGE_AT = intArrayOf(0, 1, 10, 40, 100, 250)
+    fun stage(c: Context): Int {
+        val t = get(c, K_BACK_TOTAL)
+        return STAGE_AT.indexOfLast { t >= it }.coerceAtLeast(0)
+    }
+    fun nextStageAt(stage: Int): Int? = STAGE_AT.getOrNull(stage + 1)
+
+    /** Today you let more through than you turned back (after at least 3 pauses). */
+    fun wilting(c: Context): Boolean {
+        val since = startOfToday()
+        val today = events(c).filter { it.time >= since }
+        val back = today.count { it.kind == BACK }
+        val opened = today.count { it.kind == OPENED }
+        return back + opened >= 3 && opened > back
+    }
+
+    fun startOfToday(): Long = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+    // ── Backup / restore: every stored value as JSON.
+    fun exportJson(c: Context): String {
+        val root = JSONObject()
+        root.put("app", "present")
+        root.put("version", 1)
+        val data = JSONObject()
+        for ((k, v) in sp(c).all) {
+            val e = JSONObject()
+            when (v) {
+                is Boolean -> e.put("t", "b").put("v", v)
+                is Int -> e.put("t", "i").put("v", v)
+                is Long -> e.put("t", "l").put("v", v)
+                is Float -> e.put("t", "f").put("v", v.toDouble())
+                is String -> e.put("t", "s").put("v", v)
+                is Set<*> -> e.put("t", "ss").put("v", JSONArray(v.map { it.toString() }))
+                else -> continue
+            }
+            data.put(k, e)
+        }
+        root.put("data", data)
+        return root.toString(2)
+    }
+
+    /** Replaces all data with the backup. Throws on a file that isn't a Present backup. */
+    fun importJson(c: Context, json: String) {
+        val root = JSONObject(json)
+        require(root.optString("app") == "present") { "Not a Present backup" }
+        val data = root.getJSONObject("data")
+        val ed = sp(c).edit().clear()
+        for (k in data.keys()) {
+            val e = data.getJSONObject(k)
+            when (e.getString("t")) {
+                "b" -> ed.putBoolean(k, e.getBoolean("v"))
+                "i" -> ed.putInt(k, e.getInt("v"))
+                "l" -> ed.putLong(k, e.getLong("v"))
+                "f" -> ed.putFloat(k, e.getDouble("v").toFloat())
+                "s" -> ed.putString(k, e.getString("v"))
+                "ss" -> {
+                    val a = e.getJSONArray("v")
+                    ed.putStringSet(k, (0 until a.length()).map { a.getString(it) }.toSet())
+                }
+            }
+        }
+        ed.commit()
     }
 
     /** Consecutive days (ending today or yesterday) where you stepped away at least once. */

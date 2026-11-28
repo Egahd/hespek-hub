@@ -129,6 +129,20 @@ fun Insights(onBack: () -> Unit) {
         }
 
         Spacer(Modifier.height(16.dp))
+        val reflection = remember(events) { Weekly.lines(Weekly.summary(c)) }
+        Card {
+            Text("Your week, honestly", color = P.Text, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(6.dp))
+            reflection.forEach {
+                Text("• $it", color = P.Text, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(vertical = 2.dp))
+            }
+            Text(
+                "This also arrives as a notification on Sunday evenings.",
+                color = P.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+
+        Spacer(Modifier.height(16.dp))
         Card {
             Text("Last 7 days", color = P.Text, fontSize = 17.sp, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(8.dp))

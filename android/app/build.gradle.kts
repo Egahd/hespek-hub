@@ -12,8 +12,8 @@ android {
         applicationId = "com.hespek.present"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
     }
 
     // "full" includes the Accessibility-based instant pause.
@@ -30,11 +30,26 @@ android {
         }
     }
 
+    // A fixed key (from CI secrets) lets every new build install over the last one.
+    // Without it, fall back to the debug key so local builds still work.
+    val keystorePath = System.getenv("PRESENT_KEYSTORE")
+    signingConfigs {
+        create("present") {
+            if (keystorePath != null) {
+                storeFile = file(keystorePath)
+                storeType = "PKCS12"
+                storePassword = System.getenv("PRESENT_KEYSTORE_PASSWORD")
+                keyAlias = "present"
+                keyPassword = System.getenv("PRESENT_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Signed with the debug key so the release APK is installable without a keystore.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (keystorePath != null) signingConfigs.getByName("present")
+            else signingConfigs.getByName("debug")
         }
     }
     compileOptions {

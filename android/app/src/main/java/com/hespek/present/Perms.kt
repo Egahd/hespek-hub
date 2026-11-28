@@ -44,6 +44,13 @@ object Perms {
     /** Needs a way to see the foreground app (usage access or instant mode) and to draw the pause. */
     fun ready(c: Context) = (hasUsage(c) || hasAccessibility(c)) && hasOverlay(c)
 
+    fun ignoresBatteryLimits(c: Context): Boolean =
+        c.getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName)
+
+    @android.annotation.SuppressLint("BatteryLife")
+    fun batteryIntent(c: Context) =
+        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${c.packageName}"))
+
     fun accessibilityIntent() = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
 
     fun appInfoIntent(c: Context) =

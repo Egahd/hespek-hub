@@ -9,6 +9,14 @@ An Android app that steps in front of your feed apps and makes you choose on pur
 
 **Instant mode (recommended):** turn on *Present instant pause* in Accessibility settings and the pause appears the moment the app opens, before the feed loads. Present only receives "which app opened" events; it never reads screen content. Without it, Present falls back to checking Usage Access about once a second. On Android 13+ sideloaded apps may first need *App info → ⋮ → Allow restricted settings*.
 
+**Focus & limits:** focus hours (e.g. 9–17 on weekdays) block guarded apps — hold a button 5 s for a 2‑minute emergency pass. Daily allowances per app (e.g. 30 min of Instagram); once used up, the pause says so and only lets you in 5 minutes at a time.
+
+**Plant:** grows through stages with your lifetime total (Seed → Sprout → Seedling → Flowering → Young tree → Tree) and looks thirsty on days you let more through than you turned back. Also available as a **home‑screen widget**.
+
+**Weekly reflection:** a plain‑language summary of your week in Insights, and as a notification on Sunday evenings.
+
+**Backup & restore:** Settings → Back up now / Restore… (JSON file, e.g. to Drive).
+
 **Insights:** % of pauses where you turned back, a 7‑day chart of turned back vs. let through, and per‑app attempts (24h / 7 days) plus today's screen time.
 
 **Deep pause — what happens when you open Instagram / TikTok / YouTube / X / Reddit…**
@@ -31,6 +39,9 @@ Then in the app grant:
 - **Notifications** (optional) — for the quiet "Present is on" notification
 
 Some phones (Xiaomi, Oppo, Vivo…) also need *"Display pop‑up windows while running in background"* and battery optimisation turned off for Present.
+
+## Signing
+CI signs with the key in the `PRESENT_KEYSTORE_B64` / `PRESENT_KEYSTORE_PASSWORD` repository secrets so each new APK installs over the previous one. Without them it falls back to a throwaway debug key.
 
 ## Build locally
 Open `android/` in Android Studio, or run `./gradlew assembleDebug` with the Android SDK installed.

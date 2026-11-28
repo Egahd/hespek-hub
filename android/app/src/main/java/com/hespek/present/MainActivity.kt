@@ -65,10 +65,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Weekly.schedule(this)
+        val start = if (intent.getStringExtra(EXTRA_SCREEN) == "insights") Screen.INSIGHTS else Screen.HOME
         setContent {
             PresentTheme {
                 Surface(Modifier.fillMaxSize(), color = P.Bg) {
                     App(
+                        start = start,
                         refresh = refresh,
                         onChanged = { refresh++ },
                         askNotifications = {
@@ -84,14 +87,19 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         refresh++
         if (Prefs.isEnabled(this) && Perms.ready(this)) GuardService.start(this)
+        PresenceWidget.refresh(this)
+    }
+
+    companion object {
+        const val EXTRA_SCREEN = "screen"
     }
 }
 
-private enum class Screen { HOME, APPS, GROUND, INSIGHTS, SETTINGS }
+internal enum class Screen { HOME, APPS, GROUND, INSIGHTS, SETTINGS, LIMITS }
 
 @Composable
-private fun App(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Unit) {
-    var screen by remember { mutableStateOf(Screen.HOME) }
+private fun App(start: Screen, refresh: Int, onChanged: () -> Unit, askNotifications: () -> Unit) {
+    var screen by remember { mutableStateOf(start) }
     BackHandler(enabled = screen != Screen.HOME) { screen = Screen.HOME }
     when (screen) {
         Screen.HOME -> Home(refresh, onChanged, askNotifications, go = { screen = it })
@@ -99,6 +107,7 @@ private fun App(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Uni
         Screen.GROUND -> Grounding(onDone = { onChanged(); screen = Screen.HOME })
         Screen.INSIGHTS -> Insights(onBack = { screen = Screen.HOME })
         Screen.SETTINGS -> SettingsScreen(onBack = { onChanged(); screen = Screen.HOME })
+        Screen.LIMITS -> LimitsScreen(onBack = { onChanged(); screen = Screen.HOME })
     }
 }
 
@@ -110,6 +119,9 @@ private fun Home(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Un
     val gates = remember(refresh) { Prefs.get(c, Prefs.kGates()) }
     val minutes = remember(refresh) { Prefs.get(c, Prefs.kMinutes()) }
     val total = remember(refresh) { Prefs.get(c, Prefs.K_BACK_TOTAL) }
+    val stage = remember(refresh) { Prefs.stage(c) }
+    val wilting = remember(refresh) { Prefs.wilting(c) }
+    val battery = remember(refresh) { Perms.ignoresBatteryLimits(c) }
     val streak = remember(refresh) { Prefs.streak(c) }
     val usage = remember(refresh) { Perms.hasUsage(c) }
     val overlay = remember(refresh) { Perms.hasOverlay(c) }
@@ -138,13 +150,25 @@ private fun Home(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Un
                 .height(260.dp)
                 .background(P.Surface, RoundedCornerShape(24.dp)),
         ) {
-            PresencePlant(back, total, Modifier.fillMaxSize().padding(12.dp))
-            Text(
-                if (back == 0) "Your plant grows a leaf each time you choose life over the feed."
-                else "$back leaf${if (back == 1) "" else "s"} today · $total all time",
-                color = P.Muted, fontSize = 13.sp, textAlign = TextAlign.Center,
-                modifier = Modifier.align(Alignment.TopCenter).padding(14.dp),
-            )
+            PresencePlant(stage, back, wilting, Modifier.fillMaxSize().padding(top = 36.dp, bottom = 8.dp))
+            Column(
+                Modifier.align(Alignment.TopCenter).padding(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                val next = Prefs.nextStageAt(stage)
+                Text(
+                    Prefs.STAGES[stage] + (next?.let { " · ${it - total} more to ${Prefs.STAGES[stage + 1]}" } ?: " · fully grown"),
+                    color = P.Text, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    when {
+                        wilting -> "It's thirsty — today you let more through than you turned back."
+                        back == 0 -> "It grows each time you choose life over the feed."
+                        else -> "$back today · $total all time"
+                    },
+                    color = if (wilting) P.Sun else P.Muted, fontSize = 12.sp, textAlign = TextAlign.Center,
+                )
+            }
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -158,7 +182,7 @@ private fun Home(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Un
         }
 
         Spacer(Modifier.height(20.dp))
-        if (!usage || !overlay || !notif || !instantDone) {
+        if (!usage || !overlay || !notif || !instantDone || !battery) {
             Section("Set up (one time)")
             Card {
                 Text(
@@ -170,8 +194,23 @@ private fun Home(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Un
                 PermRow("1. Usage access", usage) { c.startActivity(Perms.usageIntent()) }
                 PermRow("2. Display over other apps", overlay) { c.startActivity(Perms.overlayIntent(c)) }
                 PermRow("3. Notifications (optional)", notif) { askNotifications() }
+                PermRow("4. Battery: unrestricted", battery) {
+                    try {
+                        c.startActivity(Perms.batteryIntent(c))
+                    } catch (_: Exception) {
+                        c.startActivity(Perms.appInfoIntent(c))
+                    }
+                }
+                if (!battery) {
+                    Text(
+                        "Samsung and other phones put background apps to sleep, which silently stops the pause. " +
+                            "Allow this so Present keeps watching. On Samsung, also check Settings → Battery → " +
+                            "Background usage limits and make sure Present isn't in \"Sleeping apps\".",
+                        color = P.Muted, fontSize = 12.sp, lineHeight = 17.sp,
+                    )
+                }
                 if (BuildConfig.INSTANT) {
-                    PermRow("4. Instant pause (recommended)", instant) { c.startActivity(Perms.accessibilityIntent()) }
+                    PermRow("5. Instant pause (recommended)", instant) { c.startActivity(Perms.accessibilityIntent()) }
                 }
                 if (!instantDone) {
                     Text(
@@ -211,9 +250,12 @@ private fun Home(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Un
                 )
             }
             Row {
-                TextButton(onClick = { go(Screen.APPS) }) { Text("Apps →", color = P.Leaf) }
-                TextButton(onClick = { go(Screen.SETTINGS) }) { Text("Pause style →", color = P.Leaf) }
-                TextButton(onClick = { go(Screen.INSIGHTS) }) { Text("Insights →", color = P.Leaf) }
+                TextButton(onClick = { go(Screen.APPS) }, modifier = Modifier.weight(1f)) { Text("Apps →", color = P.Leaf) }
+                TextButton(onClick = { go(Screen.LIMITS) }, modifier = Modifier.weight(1f)) { Text("Focus & limits →", color = P.Leaf) }
+            }
+            Row {
+                TextButton(onClick = { go(Screen.SETTINGS) }, modifier = Modifier.weight(1f)) { Text("Settings →", color = P.Leaf) }
+                TextButton(onClick = { go(Screen.INSIGHTS) }, modifier = Modifier.weight(1f)) { Text("Insights →", color = P.Leaf) }
             }
         }
 

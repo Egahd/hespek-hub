@@ -23,7 +23,20 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
+      - name: Load signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.PRESENT_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/present.p12"
+            echo "PRESENT_KEYSTORE=$RUNNER_TEMP/present.p12" >> "$GITHUB_ENV"
+            echo "Using fixed signing key"
+          else
+            echo "::warning::PRESENT_KEYSTORE_B64 secret not set; using a throwaway debug key (updates won't install over older builds)"
+          fi
       - name: Build APK
+        env:
+          PRESENT_KEYSTORE_PASSWORD: ${{ secrets.PRESENT_KEYSTORE_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon assembleFullRelease assembleLiteRelease
