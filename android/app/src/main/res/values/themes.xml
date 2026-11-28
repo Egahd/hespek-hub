@@ -1,0 +1,9 @@
+<resources>
+    <color name="bg">#FF0F1A14</color>
+    <color name="leaf">#FF9BE3B0</color>
+    <style name="Theme.Present" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+    </style>
+</resources>
