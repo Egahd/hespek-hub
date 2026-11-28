@@ -393,9 +393,7 @@ private fun Grounding(onDone: () -> Unit) {
                 shape = RoundedCornerShape(18.dp),
                 modifier = Modifier.fillMaxWidth().height(56.dp),
             ) { Text("Grow a leaf & finish", fontSize = 17.sp) }
-            return@Column
-        }
-
+        } else {
         val s = senses[idx]
         Text("${idx + 1} / ${senses.size}", color = P.Muted, fontSize = 13.sp)
         Spacer(Modifier.height(16.dp))
@@ -428,5 +426,6 @@ private fun Grounding(onDone: () -> Unit) {
         ) { Text("Found one", fontSize = 18.sp) }
         Spacer(Modifier.height(12.dp))
         TextButton(onClick = onDone) { Text("Exit", color = P.Muted) }
+        }
     }
 }
