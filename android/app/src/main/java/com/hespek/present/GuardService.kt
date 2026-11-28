@@ -27,9 +27,7 @@ class GuardService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var usm: UsageStatsManager
     private lateinit var power: PowerManager
-    private var foreground: String? = null
     private var lastQuery = 0L
-    private var lastGateLaunch = 0L
 
     private val tick = object : Runnable {
         override fun run() {
@@ -63,40 +61,28 @@ class GuardService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun check() {
-        if (!Prefs.isEnabled(this) || !Perms.hasUsage(this)) {
+        if (!Prefs.isEnabled(this)) {
             stopSelf()
             return
         }
         if (!power.isInteractive) return
 
-        val now = System.currentTimeMillis()
-        val events = usm.queryEvents(lastQuery, now)
-        val e = UsageEvents.Event()
-        while (events.hasNextEvent()) {
-            events.getNextEvent(e)
-            @Suppress("DEPRECATION")
-            if (e.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND) foreground = e.packageName
+        // In instant mode the accessibility service reports changes; we only tick for timers.
+        if (!PresenceAccessibility.running && Perms.hasUsage(this)) {
+            val now = System.currentTimeMillis()
+            val events = usm.queryEvents(lastQuery, now)
+            val e = UsageEvents.Event()
+            var latest: String? = null
+            while (events.hasNextEvent()) {
+                events.getNextEvent(e)
+                @Suppress("DEPRECATION")
+                if (e.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND) latest = e.packageName
+            }
+            // Small overlap so late-written events are not missed.
+            lastQuery = now - 2_000
+            latest?.let { Detector.onForeground(this, it) }
         }
-        // Small overlap so late-written events are not missed; we only keep the latest one anyway.
-        lastQuery = now - 2_000
-
-        val fg = foreground ?: return
-        if (fg == packageName) return
-        if (fg !in Prefs.guarded(this)) return
-
-        val pass = Prefs.passUntil(this, fg)
-        if (now < pass) return
-        if (now - lastGateLaunch < 2_500) return
-        lastGateLaunch = now
-
-        val timeUp = pass > 0 && now - pass < 90_000
-        Prefs.setPassUntil(this, fg, 0L)
-        startActivity(
-            Intent(this, GateActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
-                .putExtra(GateActivity.EXTRA_PKG, fg)
-                .putExtra(GateActivity.EXTRA_TIME_UP, timeUp)
-        )
+        Detector.evaluate(this)
     }
 
     private fun goForeground() {
@@ -132,6 +118,7 @@ class GuardService : Service() {
 
         fun start(c: Context) {
             if (!Perms.ready(c)) return
+            if (!Prefs.isEnabled(c)) return
             ContextCompat.startForegroundService(c, Intent(c, GuardService::class.java))
         }
 

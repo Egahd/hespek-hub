@@ -52,9 +52,47 @@ object Prefs {
     fun kOpens(pkg: String, day: String = today()) = "opens_${pkg}_$day"
     const val K_BACK_TOTAL = "back_total"
 
-    fun choseLife(c: Context) {
+    fun choseLife(c: Context, pkg: String? = null) {
         inc(c, kBack())
         inc(c, K_BACK_TOTAL)
+        if (pkg != null) log(c, pkg, BACK)
+    }
+
+    // ── Intervention settings
+    /** "quick" = short breath then choose (one-sec style); "deep" = escalating breath + intention flow. */
+    fun style(c: Context): String = sp(c).getString("style", "quick") ?: "quick"
+    fun setStyle(c: Context, v: String) = sp(c).edit().putString("style", v).apply()
+    fun quickSeconds(c: Context) = sp(c).getInt("quick_secs", 3)
+    fun setQuickSeconds(c: Context, v: Int) = sp(c).edit().putInt("quick_secs", v).apply()
+    fun askDuration(c: Context) = sp(c).getBoolean("ask_duration", false)
+    fun setAskDuration(c: Context, v: Boolean) = sp(c).edit().putBoolean("ask_duration", v).apply()
+
+    // ── Event log: "time,package,kind" lines, kept for 8 days.
+    const val ATTEMPT = 'a'   // tried to open a guarded app (pause shown)
+    const val OPENED = 'o'    // continued into the app
+    const val BACK = 'b'      // chose not to open it
+
+    data class Event(val time: Long, val pkg: String, val kind: Char)
+
+    @Synchronized
+    fun log(c: Context, pkg: String, kind: Char) {
+        val now = System.currentTimeMillis()
+        val cutoff = now - 8L * 24 * 3600 * 1000
+        val kept = events(c).filter { it.time >= cutoff }
+            .joinToString("\n") { "${it.time},${it.pkg},${it.kind}" }
+        val line = "$now,$pkg,$kind"
+        sp(c).edit().putString("log", if (kept.isEmpty()) line else "$kept\n$line").apply()
+    }
+
+    fun events(c: Context): List<Event> =
+        (sp(c).getString("log", "") ?: "").lineSequence().mapNotNull { l ->
+            val p = l.split(',')
+            if (p.size == 3 && p[2].isNotEmpty()) p[0].toLongOrNull()?.let { Event(it, p[1], p[2][0]) } else null
+        }.toList()
+
+    fun attempts24h(c: Context, pkg: String): Int {
+        val since = System.currentTimeMillis() - 24L * 3600 * 1000
+        return events(c).count { it.pkg == pkg && it.kind == ATTEMPT && it.time >= since }
     }
 
     /** Consecutive days (ending today or yesterday) where you stepped away at least once. */

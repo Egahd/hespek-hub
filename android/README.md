@@ -2,7 +2,16 @@
 
 An Android app that steps in front of your feed apps and makes you choose on purpose.
 
-**What happens when you open Instagram / TikTok / YouTube / X / Reddit…**
+**Two pause styles** (switch under *Pause style*):
+
+- **Quick pause** (default, one sec–style): a short breathing pause (1–15 s, default 3), then *"7 attempts to open Instagram in the last 24 hours"* with **I don't want to open Instagram** / **Continue**. Continue lets you in until you leave the app (or, optionally, for 2/5/10 minutes).
+- **Deep pause**, described below.
+
+**Instant mode (recommended):** turn on *Present instant pause* in Accessibility settings and the pause appears the moment the app opens, before the feed loads. Present only receives "which app opened" events; it never reads screen content. Without it, Present falls back to checking Usage Access about once a second. On Android 13+ sideloaded apps may first need *App info → ⋮ → Allow restricted settings*.
+
+**Insights:** % of pauses where you turned back, a 7‑day chart of turned back vs. let through, and per‑app attempts (24h / 7 days) plus today's screen time.
+
+**Deep pause — what happens when you open Instagram / TikTok / YouTube / X / Reddit…**
 
 1. **Breathe first.** A breathing orb runs for 5 seconds. Every extra open *that day* adds 3 more seconds (up to 30) — the friction grows with the habit.
 2. **Say why.** "Something specific", "Bored / habit", "Avoiding something", "I don't know".

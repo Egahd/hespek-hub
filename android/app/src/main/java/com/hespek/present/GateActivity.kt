@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,12 +53,20 @@ class GateActivity : ComponentActivity() {
         val timeUp = intent.getBooleanExtra(EXTRA_TIME_UP, false)
         val fresh = savedInstanceState == null
 
-        val opens = if (fresh && !timeUp) Prefs.inc(this, Prefs.kOpens(pkg))
-        else Prefs.get(this, Prefs.kOpens(pkg)).coerceAtLeast(1)
-        if (fresh) Prefs.inc(this, Prefs.kGates())
+        if (fresh) {
+            Prefs.inc(this, Prefs.kGates())
+            if (!timeUp) Prefs.log(this, pkg, Prefs.ATTEMPT)
+        }
+        val attempts = Prefs.attempts24h(this, pkg).coerceAtLeast(1)
+        val quick = Prefs.style(this) == "quick"
 
-        // Friction escalates: every extra open today adds 3 seconds of breathing (max 30s).
-        val breathSecs = if (timeUp) 8 else (5 + 3 * (opens - 1)).coerceAtMost(30)
+        // Quick: a short fixed breath. Deep: friction escalates +3s per attempt in 24h (max 30s).
+        val breathSecs = when {
+            timeUp -> 8
+            quick -> Prefs.quickSeconds(this)
+            else -> (5 + 3 * (attempts - 1)).coerceAtMost(30)
+        }
+        val askDuration = Prefs.askDuration(this)
         val label = appLabel(this, pkg)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -69,9 +78,11 @@ class GateActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize(), color = P.Bg) {
                     GateScreen(
                         label = label,
-                        opens = opens,
+                        attempts = attempts,
                         breathSecs = breathSecs,
                         timeUp = timeUp,
+                        quick = quick,
+                        askDuration = askDuration,
                         onLife = ::chooseLife,
                         onAllow = ::allow,
                     )
@@ -87,7 +98,7 @@ class GateActivity : ComponentActivity() {
     }
 
     private fun chooseLife() {
-        Prefs.choseLife(this)
+        Prefs.choseLife(this, pkg)
         startActivity(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -95,9 +106,12 @@ class GateActivity : ComponentActivity() {
         finish()
     }
 
+    /** minutes == 0 means "until I leave the app". */
     private fun allow(minutes: Int) {
-        Prefs.setPassUntil(this, pkg, System.currentTimeMillis() + minutes * 60_000L)
-        Prefs.inc(this, Prefs.kMinutes(), minutes)
+        val until = if (minutes <= 0) Detector.SESSION else System.currentTimeMillis() + minutes * 60_000L
+        Prefs.setPassUntil(this, pkg, until)
+        if (minutes > 0) Prefs.inc(this, Prefs.kMinutes(), minutes)
+        Prefs.log(this, pkg, Prefs.OPENED)
         packageManager.getLaunchIntentForPackage(pkg)?.let {
             startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
@@ -117,14 +131,16 @@ class GateActivity : ComponentActivity() {
     }
 }
 
-private enum class Step { BREATHE, ASK, QUEST, AVOID, TIME, TIME_UP }
+private enum class Step { BREATHE, QUICK, ASK, QUEST, AVOID, TIME, TIME_UP }
 
 @Composable
 private fun GateScreen(
     label: String,
-    opens: Int,
+    attempts: Int,
     breathSecs: Int,
     timeUp: Boolean,
+    quick: Boolean,
+    askDuration: Boolean,
     onLife: () -> Unit,
     onAllow: (Int) -> Unit,
 ) {
@@ -139,7 +155,11 @@ private fun GateScreen(
                 delay(1000)
                 remaining--
             }
-            step = if (timeUp) Step.TIME_UP else Step.ASK
+            step = when {
+                timeUp -> Step.TIME_UP
+                quick -> Step.QUICK
+                else -> Step.ASK
+            }
         }
     }
 
@@ -159,10 +179,10 @@ private fun GateScreen(
             if (timeUp) "Your $label time is up" else "You're opening $label",
             color = P.Text, fontSize = 15.sp, textAlign = TextAlign.Center,
         )
-        if (!timeUp) {
+        if (!timeUp && step != Step.QUICK) {
             Text(
-                "That's open #$opens today",
-                color = if (opens >= 5) P.Sun else P.Muted, fontSize = 13.sp,
+                "Attempt #$attempts in the last 24 hours",
+                color = if (attempts >= 5) P.Sun else P.Muted, fontSize = 13.sp,
             )
         }
 
@@ -190,6 +210,23 @@ private fun GateScreen(
                         )
                         Spacer(Modifier.height(16.dp))
                         Text(affirmation, color = P.Muted, fontSize = 15.sp, textAlign = TextAlign.Center)
+                    }
+
+                    Step.QUICK -> {
+                        Text(
+                            "$attempts", color = if (attempts >= 5) P.Sun else P.Leaf,
+                            fontSize = 96.sp, fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            "${if (attempts == 1) "attempt" else "attempts"} to open $label\nin the last 24 hours",
+                            color = P.Text, fontSize = 20.sp, textAlign = TextAlign.Center, lineHeight = 28.sp,
+                        )
+                        Spacer(Modifier.height(40.dp))
+                        Primary("I don't want to open $label", onLife)
+                        Spacer(Modifier.height(8.dp))
+                        TextButton(onClick = { if (askDuration) step = Step.TIME else onAllow(0) }) {
+                            Text("Continue to $label", color = P.Muted, fontSize = 15.sp)
+                        }
                     }
 
                     Step.ASK -> {
@@ -247,7 +284,10 @@ private fun GateScreen(
                                 ) { Text("$m min", color = P.Text, fontSize = 16.sp) }
                             }
                         }
-                        Spacer(Modifier.height(28.dp))
+                        TextButton(onClick = { onAllow(0) }) {
+                            Text("Until I close it", color = P.Muted)
+                        }
+                        Spacer(Modifier.height(12.dp))
                         TextButton(onClick = onLife) { Text("Actually, never mind", color = P.Leaf) }
                     }
 
@@ -286,6 +326,6 @@ private fun Primary(text: String, onClick: () -> Unit) {
         onClick = onClick,
         shape = RoundedCornerShape(18.dp),
         colors = ButtonDefaults.buttonColors(containerColor = P.Leaf, contentColor = P.Bg),
-        modifier = Modifier.fillMaxWidth().height(58.dp),
-    ) { Text(text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold) }
+        modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp),
+    ) { Text(text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center) }
 }

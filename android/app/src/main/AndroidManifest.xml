@@ -51,6 +51,19 @@
                 android:value="Detects when a user-chosen distracting app opens and shows a mindful pause screen." />
         </service>
 
+        <service
+            android:name=".PresenceAccessibility"
+            android:exported="true"
+            android:label="@string/a11y_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_config" />
+        </service>
+
         <receiver
             android:name=".BootReceiver"
             android:exported="true">

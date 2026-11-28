@@ -2,6 +2,7 @@ package com.hespek.present
 
 import android.Manifest
 import android.app.AppOpsManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -30,7 +31,22 @@ object Perms {
             ContextCompat.checkSelfPermission(c, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
 
-    fun ready(c: Context) = hasUsage(c) && hasOverlay(c)
+    /** Instant mode: our accessibility service is switched on in system settings. */
+    fun hasAccessibility(c: Context): Boolean {
+        val enabled = Settings.Secure.getString(
+            c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+        val me = ComponentName(c, PresenceAccessibility::class.java)
+        return enabled.split(':').any { ComponentName.unflattenFromString(it) == me }
+    }
+
+    /** Needs a way to see the foreground app (usage access or instant mode) and to draw the pause. */
+    fun ready(c: Context) = (hasUsage(c) || hasAccessibility(c)) && hasOverlay(c)
+
+    fun accessibilityIntent() = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+
+    fun appInfoIntent(c: Context) =
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${c.packageName}"))
 
     fun usageIntent() = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
 

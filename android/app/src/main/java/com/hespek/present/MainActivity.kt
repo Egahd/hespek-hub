@@ -87,7 +87,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { HOME, APPS, GROUND }
+private enum class Screen { HOME, APPS, GROUND, INSIGHTS, SETTINGS }
 
 @Composable
 private fun App(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Unit) {
@@ -97,6 +97,8 @@ private fun App(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Uni
         Screen.HOME -> Home(refresh, onChanged, askNotifications, go = { screen = it })
         Screen.APPS -> AppPicker(onDone = { onChanged(); screen = Screen.HOME })
         Screen.GROUND -> Grounding(onDone = { onChanged(); screen = Screen.HOME })
+        Screen.INSIGHTS -> Insights(onBack = { screen = Screen.HOME })
+        Screen.SETTINGS -> SettingsScreen(onBack = { onChanged(); screen = Screen.HOME })
     }
 }
 
@@ -112,8 +114,10 @@ private fun Home(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Un
     val usage = remember(refresh) { Perms.hasUsage(c) }
     val overlay = remember(refresh) { Perms.hasOverlay(c) }
     val notif = remember(refresh) { Perms.hasNotifications(c) }
+    val instant = remember(refresh) { Perms.hasAccessibility(c) }
     val enabled = remember(refresh) { Prefs.isEnabled(c) }
     val guardedCount = remember(refresh) { Prefs.guarded(c).size }
+    val ready = (usage || instant) && overlay
 
     Column(
         Modifier
@@ -152,7 +156,7 @@ private fun Home(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Un
         }
 
         Spacer(Modifier.height(20.dp))
-        if (!usage || !overlay || !notif) {
+        if (!usage || !overlay || !notif || !instant) {
             Section("Set up (one time)")
             Card {
                 Text(
@@ -164,6 +168,18 @@ private fun Home(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Un
                 PermRow("1. Usage access", usage) { c.startActivity(Perms.usageIntent()) }
                 PermRow("2. Display over other apps", overlay) { c.startActivity(Perms.overlayIntent(c)) }
                 PermRow("3. Notifications (optional)", notif) { askNotifications() }
+                PermRow("4. Instant pause (recommended)", instant) { c.startActivity(Perms.accessibilityIntent()) }
+                if (!instant) {
+                    Text(
+                        "Catches apps the moment they open, like a bouncer at the door. In Accessibility, " +
+                            "find \"Present instant pause\" and switch it on. If it's greyed out, open App info, " +
+                            "tap ⋮ → Allow restricted settings, then try again.",
+                        color = P.Muted, fontSize = 12.sp, lineHeight = 17.sp,
+                    )
+                    TextButton(onClick = { c.startActivity(Perms.appInfoIntent(c)) }) {
+                        Text("Open App info", color = P.Leaf, fontSize = 13.sp)
+                    }
+                }
             }
             Spacer(Modifier.height(16.dp))
         }
@@ -173,14 +189,15 @@ private fun Home(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Un
                 Column(Modifier.weight(1f)) {
                     Text("Mindful gate", color = P.Text, fontSize = 18.sp, fontWeight = FontWeight.Medium)
                     Text(
-                        if (!usage || !overlay) "Finish setup to turn on"
-                        else if (enabled) "Watching $guardedCount apps" else "Off",
+                        if (!ready) "Finish setup to turn on"
+                        else if (enabled) "Watching $guardedCount apps${if (instant) " · instant" else ""}"
+                        else "Off",
                         color = P.Muted, fontSize = 13.sp,
                     )
                 }
                 Switch(
-                    checked = enabled && usage && overlay,
-                    enabled = usage && overlay,
+                    checked = enabled && ready,
+                    enabled = ready,
                     onCheckedChange = { on ->
                         Prefs.setEnabled(c, on)
                         if (on) GuardService.start(c) else GuardService.stop(c)
@@ -189,7 +206,11 @@ private fun Home(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Un
                     colors = SwitchDefaults.colors(checkedTrackColor = P.Leaf, checkedThumbColor = P.Bg),
                 )
             }
-            TextButton(onClick = { go(Screen.APPS) }) { Text("Choose which apps →", color = P.Leaf) }
+            Row {
+                TextButton(onClick = { go(Screen.APPS) }) { Text("Apps →", color = P.Leaf) }
+                TextButton(onClick = { go(Screen.SETTINGS) }) { Text("Pause style →", color = P.Leaf) }
+                TextButton(onClick = { go(Screen.INSIGHTS) }) { Text("Insights →", color = P.Leaf) }
+            }
         }
 
         Spacer(Modifier.height(20.dp))
@@ -236,13 +257,13 @@ private fun greeting(back: Int): String {
 }
 
 @Composable
-private fun Section(text: String) = Text(
+internal fun Section(text: String) = Text(
     text.uppercase(), color = P.Muted, fontSize = 12.sp, letterSpacing = 2.sp,
     modifier = Modifier.padding(bottom = 8.dp),
 )
 
 @Composable
-private fun Card(content: @Composable () -> Unit) {
+internal fun Card(content: @Composable () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
