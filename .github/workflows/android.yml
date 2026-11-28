@@ -26,19 +26,25 @@ jobs:
       - name: Build APK
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk Present.apk
+          ./gradlew --no-daemon assembleFullRelease assembleLiteRelease
+          cp app/build/outputs/apk/full/release/app-full-release.apk Present.apk
+          cp app/build/outputs/apk/lite/release/app-lite-release.apk Present-lite.apk
       - uses: actions/upload-artifact@v4
         with:
           name: Present-apk
-          path: android/Present.apk
+          path: |
+            android/Present.apk
+            android/Present-lite.apk
       - name: Publish to "present-latest" release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: present-latest
           name: Present (latest build)
           prerelease: true
-          files: android/Present.apk
+          files: |
+            android/Present.apk
+            android/Present-lite.apk
           body: |
             Latest build of **Present** from `${{ github.ref_name }}` (${{ github.sha }}).
-            Download `Present.apk` on your Android phone and open it to install.
+            - `Present-lite.apk` — installs even where Play Protect blocks sideloaded apps that use Accessibility. Pauses within about a second.
+            - `Present.apk` — includes the instant pause (Accessibility). May be blocked by Play Protect's fraud protection on some phones.

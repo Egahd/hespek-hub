@@ -115,6 +115,8 @@ private fun Home(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Un
     val overlay = remember(refresh) { Perms.hasOverlay(c) }
     val notif = remember(refresh) { Perms.hasNotifications(c) }
     val instant = remember(refresh) { Perms.hasAccessibility(c) }
+    // Lite build has no instant mode, so there's nothing to set up for it.
+    val instantDone = instant || !BuildConfig.INSTANT
     val enabled = remember(refresh) { Prefs.isEnabled(c) }
     val guardedCount = remember(refresh) { Prefs.guarded(c).size }
     val ready = (usage || instant) && overlay
@@ -156,7 +158,7 @@ private fun Home(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Un
         }
 
         Spacer(Modifier.height(20.dp))
-        if (!usage || !overlay || !notif || !instant) {
+        if (!usage || !overlay || !notif || !instantDone) {
             Section("Set up (one time)")
             Card {
                 Text(
@@ -168,8 +170,10 @@ private fun Home(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Un
                 PermRow("1. Usage access", usage) { c.startActivity(Perms.usageIntent()) }
                 PermRow("2. Display over other apps", overlay) { c.startActivity(Perms.overlayIntent(c)) }
                 PermRow("3. Notifications (optional)", notif) { askNotifications() }
-                PermRow("4. Instant pause (recommended)", instant) { c.startActivity(Perms.accessibilityIntent()) }
-                if (!instant) {
+                if (BuildConfig.INSTANT) {
+                    PermRow("4. Instant pause (recommended)", instant) { c.startActivity(Perms.accessibilityIntent()) }
+                }
+                if (!instantDone) {
                     Text(
                         "Catches apps the moment they open, like a bouncer at the door. In Accessibility, " +
                             "find \"Present instant pause\" and switch it on. If it's greyed out, open App info, " +

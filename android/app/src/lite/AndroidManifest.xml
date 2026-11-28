@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <!-- Lite: no Accessibility service, so Play Protect allows sideloading. -->
+        <service
+            android:name="com.hespek.present.PresenceAccessibility"
+            tools:node="remove" />
+    </application>
+</manifest>

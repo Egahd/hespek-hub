@@ -16,6 +16,20 @@ android {
         versionName = "1.0"
     }
 
+    // "full" includes the Accessibility-based instant pause.
+    // "lite" leaves it out, so Play Protect's sideloading fraud check doesn't block the install.
+    flavorDimensions += "mode"
+    productFlavors {
+        create("full") {
+            dimension = "mode"
+            buildConfigField("boolean", "INSTANT", "true")
+        }
+        create("lite") {
+            dimension = "mode"
+            buildConfigField("boolean", "INSTANT", "false")
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -32,6 +46,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

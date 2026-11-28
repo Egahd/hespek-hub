@@ -33,6 +33,7 @@ object Perms {
 
     /** Instant mode: our accessibility service is switched on in system settings. */
     fun hasAccessibility(c: Context): Boolean {
+        if (!BuildConfig.INSTANT) return false
         val enabled = Settings.Secure.getString(
             c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
         ) ?: return false
