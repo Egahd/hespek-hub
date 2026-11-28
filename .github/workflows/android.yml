@@ -38,16 +38,22 @@ jobs:
         env:
           PRESENT_KEYSTORE_PASSWORD: ${{ secrets.PRESENT_KEYSTORE_PASSWORD }}
         run: |
+          # Ever-increasing build number so the app's updater knows what's newer.
+          export PRESENT_VERSION_CODE=$((GITHUB_RUN_NUMBER + 10))
           chmod +x gradlew
           ./gradlew --no-daemon assembleFullRelease assembleLiteRelease
           cp app/build/outputs/apk/full/release/app-full-release.apk Present.apk
           cp app/build/outputs/apk/lite/release/app-lite-release.apk Present-lite.apk
+          NOTES=$(git log -1 --pretty=%s)
+          python3 -c 'import json,os,sys; json.dump({"versionCode": int(os.environ["PRESENT_VERSION_CODE"]), "versionName": "1.2." + os.environ["PRESENT_VERSION_CODE"], "notes": sys.argv[1]}, open("version.json","w"))' "$NOTES"
+          cat version.json
       - uses: actions/upload-artifact@v4
         with:
           name: Present-apk
           path: |
             android/Present.apk
             android/Present-lite.apk
+            android/version.json
       - name: Publish to "present-latest" release
         uses: softprops/action-gh-release@v2
         with:
@@ -57,6 +63,7 @@ jobs:
           files: |
             android/Present.apk
             android/Present-lite.apk
+            android/version.json
           body: |
             Latest build of **Present** from `${{ github.ref_name }}` (${{ github.sha }}).
             - `Present-lite.apk` — installs even where Play Protect blocks sideloaded apps that use Accessibility. Pauses within about a second.

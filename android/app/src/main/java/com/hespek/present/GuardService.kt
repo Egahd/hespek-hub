@@ -66,6 +66,7 @@ class GuardService : Service() {
             return
         }
         if (!power.isInteractive) return
+        Updater.maybeCheckInBackground(this)
 
         // In instant mode the accessibility service reports changes; we only tick for timers.
         if (!PresenceAccessibility.running && Perms.hasUsage(this)) {

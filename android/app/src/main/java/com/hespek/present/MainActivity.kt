@@ -142,6 +142,8 @@ private fun Home(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Un
     ) {
         Text("PRESENT", color = P.Muted, fontSize = 12.sp, letterSpacing = 4.sp, fontWeight = FontWeight.SemiBold)
         Text(greeting(back), color = P.Text, fontSize = 26.sp, fontWeight = FontWeight.Medium, lineHeight = 32.sp)
+        Spacer(Modifier.height(8.dp))
+        UpdateCard(inSettings = false)
 
         Box(
             Modifier

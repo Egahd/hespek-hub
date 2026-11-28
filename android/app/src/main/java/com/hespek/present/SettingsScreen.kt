@@ -126,6 +126,9 @@ fun SettingsScreen(onBack: () -> Unit) {
             }
         }
         Spacer(Modifier.height(24.dp))
+        Section("Updates")
+        UpdateCard(inSettings = true)
+        Spacer(Modifier.height(24.dp))
         Section("Backup & restore")
         Card {
             Text(

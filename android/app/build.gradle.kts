@@ -12,8 +12,10 @@ android {
         applicationId = "com.hespek.present"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1"
+        // CI passes an ever-increasing build number so in-app updates can tell what's newer.
+        val build = System.getenv("PRESENT_VERSION_CODE")?.toIntOrNull() ?: 2
+        versionCode = build
+        versionName = "1.2.$build"
     }
 
     // "full" includes the Accessibility-based instant pause.
