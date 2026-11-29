@@ -110,6 +110,12 @@ class GateActivity : ComponentActivity() {
                     bedEnd = Prefs.bedEnd(this),
                     quick = quick,
                     askDuration = Prefs.askDuration(this),
+                    strict = Prefs.strict(this),
+                    emergenciesLeft = Prefs.emergenciesLeft(this),
+                    onEmergency = {
+                        Prefs.useEmergency(this)
+                        allow(5)
+                    },
                     onLife = ::record,
                     onFinish = ::goHome,
                     onAllow = ::allow,
@@ -131,6 +137,12 @@ class GateActivity : ComponentActivity() {
     }
 
     private fun goHome() {
+        if (intent.getStringExtra(EXTRA_MODE) == MODE_SHORTS) {
+            // Stay in the app, just leave Shorts/Reels.
+            finish()
+            PresenceAccessibility.backOut()
+            return
+        }
         startActivity(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -140,8 +152,20 @@ class GateActivity : ComponentActivity() {
 
     /** minutes == 0 means "until I leave the app". */
     private fun allow(minutes: Int) {
-        val until = if (minutes <= 0) Detector.SESSION else System.currentTimeMillis() + minutes * 60_000L
-        Prefs.setPassUntil(this, pkg, until)
+        val shorts = intent.getStringExtra(EXTRA_MODE) == MODE_SHORTS
+        // Shorts passes are always timed (default 5 min) so "until I leave" can't become unlimited scrolling.
+        val until = when {
+            shorts -> System.currentTimeMillis() + (if (minutes <= 0) 5 else minutes) * 60_000L
+            minutes <= 0 -> Detector.SESSION
+            else -> System.currentTimeMillis() + minutes * 60_000L
+        }
+        Prefs.setPassUntil(this, if (shorts) "shorts:$pkg" else pkg, until)
+        if (shorts) {
+            Prefs.inc(this, Prefs.kMinutes(), if (minutes <= 0) 5 else minutes)
+            Prefs.log(this, pkg, Prefs.OPENED)
+            finish()
+            return
+        }
         if (minutes > 0) Prefs.inc(this, Prefs.kMinutes(), minutes)
         Prefs.log(this, pkg, Prefs.OPENED)
         PresenceWidget.refresh(this)
@@ -159,6 +183,7 @@ class GateActivity : ComponentActivity() {
         const val MODE_FOCUS = "focus"
         const val MODE_ALLOWANCE = "allowance"
         const val MODE_BEDTIME = "bedtime"
+        const val MODE_SHORTS = "shorts"
 
         fun appLabel(c: Context, pkg: String): String = try {
             val pm = c.packageManager
@@ -169,7 +194,7 @@ class GateActivity : ComponentActivity() {
     }
 }
 
-private enum class Step { BREATHE, QUICK, ASK, QUEST, AVOID, TIME, TIME_UP, FOCUS, ALLOWANCE, BEDTIME, URGE }
+private enum class Step { BREATHE, QUICK, ASK, QUEST, AVOID, TIME, TIME_UP, FOCUS, ALLOWANCE, BEDTIME, URGE, EMERGENCY }
 
 @Composable
 private fun GateScreen(
@@ -183,6 +208,9 @@ private fun GateScreen(
     bedEnd: Int,
     quick: Boolean,
     askDuration: Boolean,
+    strict: Boolean,
+    emergenciesLeft: Int,
+    onEmergency: () -> Unit,
     onLife: (Game.Act) -> Game.Reward,
     onFinish: () -> Unit,
     onAllow: (Int) -> Unit,
@@ -228,8 +256,19 @@ private fun GateScreen(
         GateActivity.MODE_BEDTIME -> P.TintLavender
         else -> P.Bg
     }
+    // In strict mode every way in goes through the typed emergency pass instead.
+    val goTime: () -> Unit = { step = if (strict) Step.EMERGENCY else Step.TIME }
+    val letIn: (Int) -> Unit = { m ->
+        if (strict) {
+            step = Step.EMERGENCY
+        } else {
+            onAllow(m)
+        }
+    }
     val stepAfterContinue: () -> Unit = {
-        if (askDuration) {
+        if (strict) {
+            step = Step.EMERGENCY
+        } else if (askDuration) {
             step = Step.TIME
         } else {
             onAllow(0)
@@ -255,6 +294,7 @@ private fun GateScreen(
                     GateActivity.MODE_FOCUS -> "Focus hours · $label is paused"
                     GateActivity.MODE_ALLOWANCE -> "Today's $label allowance is used up"
                     GateActivity.MODE_BEDTIME -> "Wind-down time · $label is paused"
+                    GateActivity.MODE_SHORTS -> if (label == "Instagram") "You're heading into Reels" else "You're heading into $label Shorts"
                     else -> "You're opening $label"
                 },
                 color = P.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
@@ -304,7 +344,7 @@ private fun GateScreen(
                             Spacer(Modifier.height(10.dp))
                             ChunkyOutline("Surf the urge (60 s)", onClick = { step = Step.URGE }, icon = Icons.Rounded.Waves)
                             TextButton(onClick = stepAfterContinue) {
-                                Text("Continue to $label", color = P.Muted, fontSize = 15.sp)
+                                Text(if (strict) "Emergency…" else "Continue to $label", color = P.Muted, fontSize = 15.sp)
                             }
                         }
 
@@ -313,7 +353,7 @@ private fun GateScreen(
                             Spacer(Modifier.height(16.dp))
                             PlanCard(plan, onFollow = { life(Game.Act.PLAN) })
                             Spacer(Modifier.height(8.dp))
-                            ChoiceTile(Icons.Rounded.TrackChanges, "Something specific", P.Sky) { step = Step.TIME }
+                            ChoiceTile(Icons.Rounded.TrackChanges, "Something specific", P.Sky) { goTime() }
                             ChoiceTile(Icons.Rounded.SentimentNeutral, "Bored / pure habit", P.Yellow, P.Ink) { step = Step.QUEST }
                             ChoiceTile(Icons.Rounded.VisibilityOff, "Avoiding something", P.Purple) { step = Step.AVOID }
                             ChoiceTile(Icons.Rounded.Waves, "It's a strong urge", P.Primary) { step = Step.URGE }
@@ -339,7 +379,7 @@ private fun GateScreen(
                             ChunkyOutline("Give me another", icon = Icons.Rounded.Casino, onClick = {
                                 questIdx = (questIdx + 1 + (0 until Content.quests.size - 1).random()) % Content.quests.size
                             })
-                            TextButton(onClick = { step = Step.TIME }) { Text("I still want in", color = P.Muted) }
+                            TextButton(onClick = goTime) { Text("I still want in", color = P.Muted) }
                         }
 
                         Step.AVOID -> {
@@ -353,7 +393,7 @@ private fun GateScreen(
                             }
                             Spacer(Modifier.height(28.dp))
                             ChunkyButton("I'll face it", onClick = { life(held) }, color = P.Purple, icon = Icons.Rounded.FitnessCenter)
-                            TextButton(onClick = { step = Step.TIME }) { Text("Not now, let me in", color = P.Muted) }
+                            TextButton(onClick = goTime) { Text("Not now, let me in", color = P.Muted) }
                         }
 
                         Step.TIME -> {
@@ -370,13 +410,56 @@ private fun GateScreen(
                             ChunkyOutline("Actually, never mind", onClick = { life(held) })
                         }
 
+                        Step.EMERGENCY -> {
+                            IconBadge(Icons.Rounded.Lock, P.Orange, 84.dp)
+                            Spacer(Modifier.height(16.dp))
+                            Title("Strict mode is on")
+                            Spacer(Modifier.height(8.dp))
+                            if (emergenciesLeft <= 0) {
+                                Text(
+                                    "No emergency passes left today. That's the deal you made with yourself.",
+                                    color = P.Muted, fontSize = 15.sp, textAlign = TextAlign.Center,
+                                )
+                                Spacer(Modifier.height(24.dp))
+                                ChunkyButton("OK, I'm out", onClick = { life(held) }, icon = Icons.Rounded.Check)
+                            } else {
+                                val phrase = "I am choosing this on purpose"
+                                var typed by remember { mutableStateOf("") }
+                                Text(
+                                    "For a real emergency, type the sentence below to get 5 minutes. " +
+                                        "$emergenciesLeft left today.",
+                                    color = P.Muted, fontSize = 15.sp, textAlign = TextAlign.Center,
+                                )
+                                Spacer(Modifier.height(12.dp))
+                                Text("\"$phrase\"", color = P.Text, fontSize = 17.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
+                                Spacer(Modifier.height(12.dp))
+                                androidx.compose.material3.OutlinedTextField(
+                                    value = typed, onValueChange = { typed = it }, singleLine = true,
+                                    placeholder = { Text("Type it here", color = P.Muted) },
+                                    shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth(),
+                                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = P.Leaf, unfocusedBorderColor = P.Line,
+                                        focusedTextColor = P.Text, unfocusedTextColor = P.Text,
+                                    ),
+                                )
+                                Spacer(Modifier.height(16.dp))
+                                ChunkyButton("Back to my life", onClick = { life(held) }, icon = Icons.Rounded.Spa)
+                                Spacer(Modifier.height(10.dp))
+                                ChunkyOutline(
+                                    "Use an emergency pass",
+                                    onClick = { if (typed.trim().equals(phrase, ignoreCase = true)) onEmergency() },
+                                    icon = Icons.Rounded.LockOpen,
+                                )
+                            }
+                        }
+
                         Step.TIME_UP -> {
                             IconBadge(Icons.Rounded.Alarm, P.Orange, 84.dp)
                             Spacer(Modifier.height(16.dp))
                             Title("Did you get what you came for?")
                             Spacer(Modifier.height(28.dp))
                             ChunkyButton("Yes, I'm done", onClick = { life(held) })
-                            TextButton(onClick = { onAllow(2) }) { Text("2 more minutes", color = P.Muted) }
+                            TextButton(onClick = { letIn(2) }) { Text(if (strict) "Emergency…" else "2 more minutes", color = P.Muted) }
                         }
 
                         Step.FOCUS -> {
@@ -390,7 +473,11 @@ private fun GateScreen(
                             Spacer(Modifier.height(16.dp))
                             ChunkyButton("Back to what matters", onClick = { life(held) }, color = P.Sky)
                             Spacer(Modifier.height(16.dp))
-                            HoldToUnlock("Hold 5 s for 2 minutes (emergency)") { onAllow(2) }
+                            if (strict) {
+                                TextButton(onClick = { step = Step.EMERGENCY }) { Text("Emergency…", color = P.Muted) }
+                            } else {
+                                HoldToUnlock("Hold 5 s for 2 minutes (emergency)") { onAllow(2) }
+                            }
                         }
 
                         Step.ALLOWANCE -> {
@@ -404,7 +491,7 @@ private fun GateScreen(
                             )
                             Spacer(Modifier.height(28.dp))
                             ChunkyButton("I'm done for today", onClick = { life(held) })
-                            TextButton(onClick = { onAllow(5) }) { Text("5 more minutes", color = P.Muted) }
+                            TextButton(onClick = { letIn(5) }) { Text(if (strict) "Emergency…" else "5 more minutes", color = P.Muted) }
                         }
 
                         Step.BEDTIME -> {
@@ -418,7 +505,7 @@ private fun GateScreen(
                             )
                             Spacer(Modifier.height(28.dp))
                             ChunkyButton("Put the phone down", onClick = { life(held) }, color = P.Purple, icon = Icons.Rounded.Bedtime)
-                            TextButton(onClick = { onAllow(5) }) { Text("5 minutes, then sleep", color = P.Muted) }
+                            TextButton(onClick = { letIn(5) }) { Text(if (strict) "Emergency…" else "5 minutes, then sleep", color = P.Muted) }
                         }
                     }
                 }

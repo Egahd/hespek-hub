@@ -121,7 +121,33 @@ fun BadgeStrip(refresh: Int, onSeeAll: () -> Unit) {
 
 @Composable
 private fun BadgeCoin(b: Game.Badge, on: Boolean, size: Int) {
-    // Unlocked: a gold medal with the badge's icon. Locked: a quiet grey coin with a lock.
+    // Unlocked: a gold medal on a ribbon with the badge's icon. Locked: a quiet grey coin with a lock.
+    Box(Modifier.size(size.dp, (size * 1.18f).dp), contentAlignment = Alignment.TopCenter) {
+        if (on) {
+            androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+                val w = this.size.width
+                val h = this.size.height
+                val tail = { x0: Float, col: androidx.compose.ui.graphics.Color ->
+                    val p = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(x0, h * 0.62f)
+                        lineTo(x0 + w * 0.2f, h * 0.62f)
+                        lineTo(x0 + w * 0.2f, h)
+                        lineTo(x0 + w * 0.1f, h * 0.9f)
+                        lineTo(x0, h)
+                        close()
+                    }
+                    drawPath(p, col)
+                }
+                tail(w * 0.26f, P.Sky)
+                tail(w * 0.54f, P.Purple)
+            }
+        }
+        Coin(b, on, size)
+    }
+}
+
+@Composable
+private fun Coin(b: Game.Badge, on: Boolean, size: Int) {
     Box(
         Modifier
             .size(size.dp)

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -34,7 +35,14 @@ import kotlin.math.sin
  * you let more through than you turned back.
  */
 @Composable
-fun PresencePlant(stage: Int, leavesToday: Int, wilting: Boolean, modifier: Modifier = Modifier) {
+fun PresencePlant(stage: Int, leavesToday: Int, wilting: Boolean, modifier: Modifier = Modifier, growNew: Boolean = false) {
+    val grow = remember { androidx.compose.animation.core.Animatable(if (growNew) 0f else 1f) }
+    androidx.compose.runtime.LaunchedEffect(growNew) {
+        if (growNew) {
+            kotlinx.coroutines.delay(450)
+            grow.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.4f, stiffness = 120f))
+        }
+    }
     val sway = rememberInfiniteTransition(label = "sway")
     val angle by sway.animateFloat(
         initialValue = -2.5f, targetValue = 2.5f,
@@ -43,7 +51,7 @@ fun PresencePlant(stage: Int, leavesToday: Int, wilting: Boolean, modifier: Modi
     )
     Canvas(modifier.clipToBounds()) {
         drawIntoCanvas { canvas ->
-            PlantRenderer.draw(canvas.nativeCanvas, size.width, size.height, stage, leavesToday, wilting, angle, night = P.dark)
+            PlantRenderer.draw(canvas.nativeCanvas, size.width, size.height, stage, leavesToday, wilting, angle, night = P.dark, newLeaf = grow.value)
         }
     }
 }

@@ -58,6 +58,16 @@ object Weekly {
         return out
     }
 
+    /** Share sheet with this week's summary, for sending to an accountability buddy. */
+    fun shareIntent(c: Context): Intent {
+        val buddy = Prefs.buddy(c)
+        val text = (if (buddy.isNotBlank()) "Hey $buddy, my week with Present:\n" else "My week with Present:\n") +
+            lines(summary(c)).joinToString("\n") { "• $it" } +
+            "\nStreak: ${Prefs.streak(c)} day(s) · Level ${Game.level(c)}"
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        return Intent.createChooser(send, if (buddy.isNotBlank()) "Send your week to $buddy" else "Share your week")
+    }
+
     private const val CHANNEL = "weekly"
 
     /** Schedules the next Sunday 19:00 reflection (inexact; no special permission needed). */
@@ -93,6 +103,15 @@ object Weekly {
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(open)
             .setAutoCancel(true)
+            .apply {
+                val buddy = Prefs.buddy(c)
+                if (buddy.isNotBlank()) {
+                    addAction(
+                        0, "Send to $buddy",
+                        PendingIntent.getActivity(c, 9, shareIntent(c), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT),
+                    )
+                }
+            }
             .build()
         nm.notify(42, n)
     }

@@ -192,7 +192,8 @@ fun ChunkyButton(
     val pressed by source.collectIsPressedAsState()
     val ledge = 5.dp
     val shape = RoundedCornerShape(18.dp)
-    val fill = if (enabled) color else Color(0xFFE7DCCB)
+    val fill = if (enabled) color else P.Line
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     Box(modifier.fillMaxWidth().heightIn(min = height + ledge)) {
         Box(
             Modifier.matchParentSize().padding(top = ledge).clip(shape).background(fill.darker()),
@@ -204,7 +205,10 @@ fun ChunkyButton(
                 .offset(y = if (pressed) ledge else 0.dp)
                 .clip(shape)
                 .background(fill)
-                .clickable(interactionSource = source, indication = null, enabled = enabled, onClick = onClick)
+                .clickable(interactionSource = source, indication = null, enabled = enabled, onClick = {
+                    Feedback.tick(ctx)
+                    onClick()
+                })
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -225,6 +229,7 @@ fun ChunkyButton(
 /** Secondary chunky button: white with an ink outline. */
 @Composable
 fun ChunkyOutline(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, height: Dp = 52.dp, icon: ImageVector? = null) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val ledge = 4.dp
@@ -239,7 +244,10 @@ fun ChunkyOutline(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
                 .clip(shape)
                 .background(P.Surface)
                 .border(2.dp, P.Line, shape)
-                .clickable(interactionSource = source, indication = null, onClick = onClick)
+                .clickable(interactionSource = source, indication = null, onClick = {
+                    Feedback.tick(ctx)
+                    onClick()
+                })
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             contentAlignment = Alignment.Center,
         ) {

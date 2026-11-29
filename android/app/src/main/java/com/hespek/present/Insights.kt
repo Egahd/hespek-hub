@@ -186,6 +186,10 @@ fun Insights(onBack: (() -> Unit)? = null) {
         }
 
         Spacer(Modifier.height(16.dp))
+        MonthReport()
+        Spacer(Modifier.height(10.dp))
+        ChunkyOutline("Share my week", onClick = { c.startActivity(Weekly.shareIntent(c)) }, icon = Icons.Rounded.Share)
+        Spacer(Modifier.height(16.dp))
         Section("By app")
         if (apps.isEmpty()) {
             Text("Nothing yet.", color = P.Muted, fontSize = 14.sp)

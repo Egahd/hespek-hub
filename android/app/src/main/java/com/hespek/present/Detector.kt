@@ -38,6 +38,8 @@ object Detector {
         if (!Prefs.isEnabled(c) || !Perms.hasOverlay(c)) return
         val fg = current ?: return
         if (fg == c.packageName || fg !in Prefs.guarded(c)) return
+        // Shorts/Reels-only apps open freely; the accessibility service pauses just the feed.
+        if (PresenceAccessibility.running && fg in Prefs.shortsOnly(c) && fg in PresenceAccessibility.SHORTS_VIEWS) return
 
         val now = System.currentTimeMillis()
         val pass = Prefs.passUntil(c, fg)
@@ -69,6 +71,24 @@ object Detector {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
                 .putExtra(GateActivity.EXTRA_PKG, fg)
                 .putExtra(GateActivity.EXTRA_MODE, mode)
+        )
+    }
+
+    /** The short-video player is on screen in a Shorts/Reels-only app. */
+    @Synchronized
+    fun onShorts(c: Context, pkg: String) {
+        if (!Prefs.isEnabled(c) || !Perms.hasOverlay(c)) return
+        val now = System.currentTimeMillis()
+        val key = "shorts:$pkg"
+        if (now < Prefs.passUntil(c, key)) return
+        if (now - lastGate < 2_500) return
+        lastGate = now
+        Prefs.setPassUntil(c, key, 0L)
+        c.startActivity(
+            Intent(c, GateActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                .putExtra(GateActivity.EXTRA_PKG, pkg)
+                .putExtra(GateActivity.EXTRA_MODE, GateActivity.MODE_SHORTS)
         )
     }
 

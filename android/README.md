@@ -1,6 +1,13 @@
-# Present — stop the dumb scroll
+# Present Pro — stop the dumb scroll
 
 An Android app that steps in front of your feed apps and makes you choose on purpose. Bright, playful design: chunky buttons, streaks, levels, and a plant that grows as you choose real life.
+
+**Pro:**
+- **Strict mode**: no "continue" or timers; only a typed emergency pass, twice a day.
+- **Accountability buddy**: share your weekly summary through your own apps (Present never sends anything itself).
+- **30-day report** in Insights: daily minutes in feed apps against your goal.
+- **Shorts & Reels only** (full edition): YouTube and Instagram stay usable; only the short-video feed is paused, and turning back leaves Shorts/Reels instead of the app.
+- **Feel**: haptics, soft win chimes, sunburst celebrations, a growing plant, medal ribbons.
 
 **Science-backed tools (Tools tab):**
 - **If-then plans** (implementation intentions, Gollwitzer & Sheeran 2006): "If I reach for TikTok when I'm in bed, then I'll read two pages". The pause shows your plan with a *Follow my plan* button.

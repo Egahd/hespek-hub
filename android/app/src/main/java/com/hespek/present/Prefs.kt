@@ -186,6 +186,31 @@ object Prefs {
     fun themeMode(c: Context): String = sp(c).getString("theme", "system") ?: "system"
     fun setThemeMode(c: Context, v: String) = sp(c).edit().putString("theme", v).apply()
 
+    // ── Pro: feel
+    fun haptics(c: Context) = sp(c).getBoolean("haptics", true)
+    fun setHaptics(c: Context, v: Boolean) = sp(c).edit().putBoolean("haptics", v).apply()
+    fun sounds(c: Context) = sp(c).getBoolean("sounds", true)
+    fun setSounds(c: Context, v: Boolean) = sp(c).edit().putBoolean("sounds", v).apply()
+
+    // ── Pro: strict mode (no "continue"; only a typed emergency pass, twice a day)
+    fun strict(c: Context) = sp(c).getBoolean("strict", false)
+    fun setStrict(c: Context, v: Boolean) = sp(c).edit().putBoolean("strict", v).apply()
+    const val EMERGENCY_PER_DAY = 2
+    fun emergenciesLeft(c: Context) = EMERGENCY_PER_DAY - get(c, "emerg_${today()}")
+    fun useEmergency(c: Context) = inc(c, "emerg_${today()}")
+
+    // ── Pro: accountability buddy (we never send anything; you share via your own apps)
+    fun buddy(c: Context): String = sp(c).getString("buddy", "") ?: ""
+    fun setBuddy(c: Context, v: String) = sp(c).edit().putString("buddy", v.trim()).apply()
+
+    // ── Pro (full edition): pause only Shorts/Reels inside these apps instead of the whole app
+    fun shortsOnly(c: Context): Set<String> = sp(c).getStringSet("shorts_only", emptySet())?.toSet() ?: emptySet()
+    fun setShortsOnly(c: Context, pkg: String, on: Boolean) {
+        val s = shortsOnly(c).toMutableSet()
+        if (on) s += pkg else s -= pkg
+        sp(c).edit().putStringSet("shorts_only", s).apply()
+    }
+
     // ── Daily phone goal: total minutes across guarded apps (0 = none)
     fun dailyGoal(c: Context) = sp(c).getInt("daily_goal", 0)
     fun setDailyGoal(c: Context, v: Int) = sp(c).edit().putInt("daily_goal", v).apply()

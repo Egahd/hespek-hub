@@ -115,6 +115,8 @@ internal fun SettingsScreen(go: (Screen) -> Unit) {
             }
         }
         Spacer(Modifier.height(20.dp))
+        ProSettings()
+        Spacer(Modifier.height(20.dp))
         Section("Pause style")
         Spacer(Modifier.height(16.dp))
 
@@ -196,6 +198,8 @@ internal fun SettingsScreen(go: (Screen) -> Unit) {
             }
             if (message != null) Text(message!!, color = P.Sun, fontSize = 13.sp)
         }
+        Spacer(Modifier.height(24.dp))
+        AboutCard()
         Spacer(Modifier.height(24.dp))
     }
 }

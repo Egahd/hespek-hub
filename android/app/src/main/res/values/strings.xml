@@ -1,6 +1,6 @@
 <resources>
-    <string name="app_name">Present</string>
+    <string name="app_name">Present Pro</string>
     <string name="a11y_label">Present instant pause</string>
-    <string name="a11y_desc">Lets Present notice the moment you open an app you chose to guard, so the breathing pause appears instantly. Present only sees which app opened — never what is on screen — and nothing leaves your phone.</string>
+    <string name="a11y_desc">Lets Present notice the moment you open an app you chose to guard, so the pause appears instantly. If you choose Shorts/Reels-only mode, it also checks whether the short-video player is on screen in those apps. It never reads messages or what you type, and nothing leaves your phone.</string>
     <string name="widget_desc">Your presence plant and how many times you chose real life today.</string>
 </resources>

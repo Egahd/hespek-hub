@@ -228,7 +228,13 @@ private fun Home(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Un
             Chip(if (enabled && ready) "On" else "Off", if (enabled && ready) P.LeafDeep else P.SurfaceHi,
                 if (enabled && ready) P.OnPrimary else P.Text, icon = if (enabled && ready) Icons.Rounded.Shield else Icons.Rounded.GppMaybe)
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Present", color = P.Text, fontSize = 15.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp)
+            Spacer(Modifier.width(6.dp))
+            Chip("PRO", P.Yellow, icon = Icons.Rounded.WorkspacePremium)
+        }
+        Spacer(Modifier.height(6.dp))
         Text(greeting(back), color = P.Text, fontSize = 26.sp, fontWeight = FontWeight.Black, lineHeight = 32.sp)
         Spacer(Modifier.height(12.dp))
 
@@ -264,7 +270,14 @@ private fun Home(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Un
                 if (wilting) Chip("thirsty", P.TintSky, icon = Icons.Rounded.WaterDrop, iconTint = P.Sky)
             }
             Box(Modifier.fillMaxWidth().height(220.dp)) {
-                PresencePlant(stage, back, wilting, Modifier.fillMaxSize())
+                // Grow the newest leaf if you earned it since you last looked.
+                val seenKey = "plant_seen_${Prefs.today()}"
+                val growNew = remember(refresh) {
+                    val seen = Prefs.get(c, seenKey)
+                    if (back > seen) Prefs.inc(c, seenKey, back - seen)
+                    back > seen
+                }
+                PresencePlant(stage, back, wilting, Modifier.fillMaxSize(), growNew = growNew)
             }
             val next = Prefs.nextStageAt(stage)
             val prev = listOf(0, 1, 10, 40, 100, 250)[stage]

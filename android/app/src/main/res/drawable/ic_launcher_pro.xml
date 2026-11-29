@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- soft glow -->
+    <path android:fillColor="#22FFFFFF" android:pathData="M54,54 m-30,0 a30,30 0 1,0 60,0 a30,30 0 1,0 -60,0" />
+    <!-- stem -->
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="4" android:strokeLineCap="round"
+        android:pathData="M52,76 Q48,62 53,46" />
+    <!-- leaves -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M51,62 C40,63 33,56 32,47 C43,46 50,52 51,62 Z" />
+    <path android:fillColor="#FFE8FFF0" android:pathData="M53,53 C63,53 71,46 73,36 C62,36 55,43 53,53 Z" />
+    <!-- ground -->
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="4" android:strokeLineCap="round"
+        android:pathData="M38,78 L68,78" />
+    <!-- gold pro star -->
+    <path android:fillColor="#FFFFC93C" android:strokeColor="#FFB8860B" android:strokeWidth="1"
+        android:pathData="M72,26 L74.6,31.6 L80.7,32.3 L76.2,36.4 L77.4,42.4 L72,39.4 L66.6,42.4 L67.8,36.4 L63.3,32.3 L69.4,31.6 Z" />
+</vector>

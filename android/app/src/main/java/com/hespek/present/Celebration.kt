@@ -43,6 +43,10 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import kotlinx.coroutines.delay
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.runtime.getValue
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 
@@ -95,6 +99,7 @@ fun CelebrationOverlay(reward: Game.Reward, title: String, onDone: () -> Unit, a
     val endFrac = ((reward.totalXp - a).toFloat() / (b - a)).coerceIn(0f, 1f)
 
     LaunchedEffect(Unit) {
+        Feedback.win(c, big = reward.leveledUp)
         launch { pop.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)) }
         launch { count.animateTo(reward.xp.toFloat(), tween(900, easing = FastOutSlowInEasing)) }
         bar.snapTo(startFrac)
@@ -122,11 +127,14 @@ fun CelebrationOverlay(reward: Game.Reward, title: String, onDone: () -> Unit, a
         ) {
             Card {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    IconBadge(
-                        if (reward.leveledUp) Icons.Rounded.Celebration else if (reward.xp >= 10) Icons.Rounded.AutoAwesome else Icons.Rounded.FitnessCenter,
-                        if (reward.leveledUp) P.Purple else if (reward.xp >= 10) P.Orange else P.Sky,
-                        72.dp,
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        if (reward.xp >= 10 || reward.leveledUp) Sunburst(if (reward.leveledUp) P.Purple else P.Orange, Modifier.size(150.dp))
+                        IconBadge(
+                            if (reward.leveledUp) Icons.Rounded.Celebration else if (reward.xp >= 10) Icons.Rounded.AutoAwesome else Icons.Rounded.FitnessCenter,
+                            if (reward.leveledUp) P.Purple else if (reward.xp >= 10) P.Orange else P.Sky,
+                            80.dp,
+                        )
+                    }
                     Spacer(Modifier.height(10.dp))
                     Text(
                         if (reward.leveledUp) "LEVEL UP!" else title,
@@ -159,6 +167,32 @@ fun CelebrationOverlay(reward: Game.Reward, title: String, onDone: () -> Unit, a
                     Spacer(Modifier.height(14.dp))
                     Text("Tap to continue", color = P.Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
+            }
+        }
+    }
+}
+
+/** Slowly turning rays behind a reward icon. */
+@Composable
+fun Sunburst(color: Color, modifier: Modifier = Modifier) {
+    val spin by rememberInfiniteTransition(label = "rays").animateFloat(
+        0f, 360f, infiniteRepeatable(tween(9000, easing = LinearEasing)), label = "spin",
+    )
+    Canvas(modifier) {
+        val r = size.minDimension / 2f
+        rotate(spin) {
+            for (k in 0 until 12) {
+                val a0 = Math.toRadians(k * 30.0)
+                val a1 = Math.toRadians(k * 30.0 + 12)
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(center.x, center.y)
+                    lineTo(center.x + r * kotlin.math.cos(a0).toFloat(), center.y + r * kotlin.math.sin(a0).toFloat())
+                    lineTo(center.x + r * kotlin.math.cos(a1).toFloat(), center.y + r * kotlin.math.sin(a1).toFloat())
+                    close()
+                }
+                drawPath(path, androidx.compose.ui.graphics.Brush.radialGradient(
+                    listOf(color.copy(alpha = 0.45f), color.copy(alpha = 0f)), center = center, radius = r,
+                ))
             }
         }
     }

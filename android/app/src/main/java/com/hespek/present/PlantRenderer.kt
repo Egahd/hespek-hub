@@ -28,6 +28,9 @@ object PlantRenderer {
     private const val SOIL = 0xFF7A5236.toInt()
     private const val BARK = 0xFF6B4A33.toInt()
 
+    /** Scale of the newest leaf (0→1 while it grows in). */
+    private var pop = 1f
+
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -48,8 +51,9 @@ object PlantRenderer {
      */
     fun draw(
         canvas: Canvas, w: Float, h: Float, stage: Int, leavesToday: Int, wilting: Boolean,
-        swayDeg: Float = 0f, night: Boolean = false,
+        swayDeg: Float = 0f, night: Boolean = false, newLeaf: Float = 1f,
     ) {
+        pop = newLeaf
         // Backdrop: sun and soft hills by day; moon, stars and dusky hills at night
         fill.shader = null
         val r = minOf(w, h) * 0.16f
@@ -161,9 +165,10 @@ object PlantRenderer {
 
         // Leaves: at least a couple from the plant's stage, plus one per choice today.
         val leaves = maxOf(n, stage * 2)
-        val leafW = w * 0.13f
-        val leafH = w * 0.055f
         for (i in 0 until leaves) {
+            val grow = if (i == leaves - 1 && leavesToday > 0) pop.coerceAtLeast(0.05f) else 1f
+            val leafW = w * 0.13f * grow
+            val leafH = w * 0.055f * grow
             val t = (i + 1f) / (leaves + 1f)
             val x = (1 - t) * (1 - t) * baseX + 2 * (1 - t) * t * (baseX - bend * 2f) + t * t * tipX
             val y = (1 - t) * (1 - t) * groundY + 2 * (1 - t) * t * (groundY - stemH / 2f) + t * t * tipY
