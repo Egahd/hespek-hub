@@ -24,6 +24,20 @@ object Allowance {
         return (cache[pkg] ?: 0L) / 60_000
     }
 
+    /** Today's minutes across all guarded apps (for the daily goal). */
+    fun totalGuardedMinutes(c: Context): Long? {
+        val guarded = Prefs.guarded(c)
+        var total = 0L
+        for (p in guarded) total += usedMinutes(c, p) ?: return null
+        return total
+    }
+
+    fun overDailyGoal(c: Context): Boolean {
+        val goal = Prefs.dailyGoal(c)
+        if (goal <= 0) return false
+        return (totalGuardedMinutes(c) ?: return false) >= goal
+    }
+
     /** True when this app has an allowance and today's use has reached it. */
     fun exceeded(c: Context, pkg: String): Boolean {
         val limit = Prefs.allowance(c, pkg)

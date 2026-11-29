@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,9 +46,9 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 
-// Validated pair (dark surface #17261D): all categorical checks pass.
-private val TurnedBack = Color(0xFF4FA56A)
-private val LetThrough = Color(0xFFC77AD0)
+// Validated pair on white cards (light mode): all categorical checks pass.
+private val TurnedBack = Color(0xFF22A55B)
+private val LetThrough = Color(0xFF8B5CF6)
 
 private data class Day(val label: String, val attempts: Int, val back: Int, val opened: Int)
 private data class AppRow(val label: String, val attempts24h: Int, val week: Int, val minutesToday: Long?)
@@ -97,7 +97,7 @@ private fun buildApps(c: Context, events: List<Prefs.Event>): List<AppRow> {
 }
 
 @Composable
-fun Insights(onBack: () -> Unit) {
+fun Insights(onBack: (() -> Unit)? = null) {
     val c = LocalContext.current
     val events = remember { Prefs.events(c) }
     val week = remember(events) { buildWeek(events) }
@@ -108,18 +108,18 @@ fun Insights(onBack: () -> Unit) {
     val backPct = if (decided == 0) null else week.sumOf { it.back } * 100 / decided
 
     Column(
-        Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+        Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 16.dp),
     ) {
-        TextButton(onClick = onBack) { Text("← Back", color = P.Leaf) }
-        Text("Insights", color = P.Text, fontSize = 26.sp, fontWeight = FontWeight.Medium)
+        if (onBack != null) TextButton(onClick = onBack) { Text("← Back", color = P.Leaf) }
+        Text("Insights", color = P.Text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
         Spacer(Modifier.height(12.dp))
 
         // Hero number
         Card {
             Text(
                 if (backPct == null) "—" else "$backPct%",
-                color = P.Text, fontSize = 48.sp, fontWeight = FontWeight.SemiBold,
+                color = P.Leaf, fontSize = 56.sp, fontWeight = FontWeight.ExtraBold,
             )
             Text(
                 if (backPct == null) "No pauses yet this week. Open a guarded app to see it work."
@@ -131,7 +131,7 @@ fun Insights(onBack: () -> Unit) {
         Spacer(Modifier.height(16.dp))
         val reflection = remember(events) { Weekly.lines(Weekly.summary(c)) }
         Card {
-            Text("Your week, honestly", color = P.Text, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+            Text("Your week, honestly", color = P.Text, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.height(6.dp))
             reflection.forEach {
                 Text("• $it", color = P.Text, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(vertical = 2.dp))
@@ -144,7 +144,7 @@ fun Insights(onBack: () -> Unit) {
 
         Spacer(Modifier.height(16.dp))
         Card {
-            Text("Last 7 days", color = P.Text, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+            Text("Last 7 days", color = P.Text, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 LegendItem(TurnedBack, "Turned back")

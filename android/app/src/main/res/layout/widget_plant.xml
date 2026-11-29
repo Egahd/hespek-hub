@@ -20,7 +20,7 @@
         android:id="@+id/widget_count"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:textColor="#EAF3EC"
+        android:textColor="#2B2118"
         android:textSize="15sp"
         android:textStyle="bold" />
 
@@ -28,6 +28,6 @@
         android:id="@+id/widget_sub"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:textColor="#93A99A"
+        android:textColor="#7A6A5C"
         android:textSize="11sp" />
 </LinearLayout>

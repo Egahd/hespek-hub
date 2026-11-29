@@ -12,7 +12,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -36,7 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+internal fun SettingsScreen(go: (Screen) -> Unit) {
     val c = LocalContext.current
     var style by remember { mutableStateOf(Prefs.style(c)) }
     var secs by remember { mutableFloatStateOf(Prefs.quickSeconds(c).toFloat()) }
@@ -69,12 +70,16 @@ fun SettingsScreen(onBack: () -> Unit) {
     }
 
     Column(
-        Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState())
+        Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
-        TextButton(onClick = onBack) { Text("← Back", color = P.Leaf) }
-        Text("Settings", color = P.Text, fontSize = 26.sp, fontWeight = FontWeight.Medium)
+        Text("Settings", color = P.Text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
         Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Tile("📱", "Guarded apps", "What gets paused", P.Sky, Modifier.weight(1f)) { go(Screen.APPS) }
+            Tile("🎯", "Limits", "Goal, focus, bedtime", P.Yellow, Modifier.weight(1f), textColor = P.Text) { go(Screen.LIMITS) }
+        }
+        Spacer(Modifier.height(20.dp))
         Section("Pause style")
         Spacer(Modifier.height(16.dp))
 
@@ -102,7 +107,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     onValueChangeFinished = { Prefs.setQuickSeconds(c, secs.toInt()) },
                     valueRange = 1f..15f,
                     steps = 13,
-                    colors = SliderDefaults.colors(thumbColor = P.Leaf, activeTrackColor = P.Leaf),
+                    colors = SliderDefaults.colors(thumbColor = P.Leaf, activeTrackColor = P.LeafDeep, inactiveTrackColor = P.SurfaceHi),
                 )
                 Text("Even one second is enough to break the autopilot.", color = P.Muted, fontSize = 12.sp)
             }
@@ -120,7 +125,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     Switch(
                         checked = ask,
                         onCheckedChange = { ask = it; Prefs.setAskDuration(c, it) },
-                        colors = SwitchDefaults.colors(checkedTrackColor = P.Leaf, checkedThumbColor = P.Bg),
+                        colors = SwitchDefaults.colors(checkedTrackColor = P.LeafDeep, checkedThumbColor = P.OnPrimary),
                     )
                 }
             }
@@ -163,7 +168,7 @@ private fun StyleOption(title: String, body: String, selected: Boolean, onClick:
             .clickable(onClick = onClick)
             .padding(16.dp),
     ) {
-        Text((if (selected) "● " else "○ ") + title, color = P.Text, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+        Text((if (selected) "✅ " else "⚪ ") + title, color = P.Text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
         Spacer(Modifier.height(4.dp))
         Text(body, color = P.Muted, fontSize = 13.sp, lineHeight = 18.sp)
     }

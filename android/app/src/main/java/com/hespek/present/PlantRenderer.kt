@@ -20,11 +20,11 @@ import kotlin.math.sin
  * wilting: today you let more through than you turned back
  */
 object PlantRenderer {
-    private const val LEAF = 0xFF9BE3B0.toInt()
-    private const val LEAF_DEEP = 0xFF4FA56A.toInt()
+    private const val LEAF = 0xFF34C46A.toInt()
+    private const val LEAF_DEEP = 0xFF15803D.toInt()
     private const val WILT = 0xFFB8A46A.toInt()
     private const val WILT_DEEP = 0xFF8A7A48.toInt()
-    private const val SUN = 0xFFF2C46D.toInt()
+    private const val SUN = 0xFFFFB020.toInt()
     private const val SOIL = 0xFF7A5236.toInt()
     private const val BARK = 0xFF6B4A33.toInt()
 

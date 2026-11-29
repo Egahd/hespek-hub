@@ -148,6 +148,63 @@ object Prefs {
         set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
     }.timeInMillis
 
+    // ── If-then plans (implementation intentions)
+    /** pkg is a package name or "any". Reads as: If I reach for {app} when {situation}, then I'll {action}. */
+    data class Plan(val id: Long, val pkg: String, val situation: String, val action: String)
+
+    fun plans(c: Context): List<Plan> = try {
+        val a = JSONArray(sp(c).getString("plans", "[]"))
+        (0 until a.length()).map {
+            val o = a.getJSONObject(it)
+            Plan(o.getLong("id"), o.getString("pkg"), o.getString("situation"), o.getString("action"))
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    private fun savePlans(c: Context, plans: List<Plan>) {
+        val a = JSONArray()
+        plans.forEach {
+            a.put(JSONObject().put("id", it.id).put("pkg", it.pkg).put("situation", it.situation).put("action", it.action))
+        }
+        sp(c).edit().putString("plans", a.toString()).apply()
+    }
+
+    fun addPlan(c: Context, pkg: String, situation: String, action: String) =
+        savePlans(c, plans(c) + Plan(System.currentTimeMillis(), pkg, situation.trim(), action.trim()))
+
+    fun deletePlan(c: Context, id: Long) = savePlans(c, plans(c).filter { it.id != id })
+
+    /** A plan for this app if there is one, else a general one. */
+    fun planFor(c: Context, pkg: String): Plan? {
+        val all = plans(c)
+        return all.filter { it.pkg == pkg }.randomOrNull() ?: all.filter { it.pkg == "any" }.randomOrNull()
+    }
+
+    // ── Daily phone goal: total minutes across guarded apps (0 = none)
+    fun dailyGoal(c: Context) = sp(c).getInt("daily_goal", 0)
+    fun setDailyGoal(c: Context, v: Int) = sp(c).edit().putInt("daily_goal", v).apply()
+
+    // ── Bedtime wind-down
+    fun bedtimeOn(c: Context) = sp(c).getBoolean("bed_on", false)
+    fun setBedtimeOn(c: Context, v: Boolean) = sp(c).edit().putBoolean("bed_on", v).apply()
+    fun bedStart(c: Context) = sp(c).getInt("bed_start", 22)
+    fun bedEnd(c: Context) = sp(c).getInt("bed_end", 7)
+    fun setBedHours(c: Context, start: Int, end: Int) =
+        sp(c).edit().putInt("bed_start", start).putInt("bed_end", end).apply()
+
+    fun inBedtime(c: Context, now: Calendar = Calendar.getInstance()): Boolean {
+        if (!bedtimeOn(c)) return false
+        val h = now.get(Calendar.HOUR_OF_DAY)
+        val a = bedStart(c)
+        val b = bedEnd(c)
+        return if (a == b) false else if (a < b) h in a until b else (h >= a || h < b)
+    }
+
+    // ── Phone-diet checklist
+    fun checked(c: Context, id: String) = sp(c).getBoolean("guide_$id", false)
+    fun setChecked(c: Context, id: String, v: Boolean) = sp(c).edit().putBoolean("guide_$id", v).apply()
+
     // ── Backup / restore: every stored value as JSON.
     fun exportJson(c: Context): String {
         val root = JSONObject()

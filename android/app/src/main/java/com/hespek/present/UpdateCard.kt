@@ -58,7 +58,7 @@ fun UpdateCard(inSettings: Boolean) {
     val found = info
     if (!inSettings && found == null) return
 
-    Card {
+    Card(color = if (found != null) P.TintLavender else P.Surface) {
         if (found != null) {
             Text("Update available · ${found.name}", color = P.Text, fontSize = 17.sp, fontWeight = FontWeight.Medium)
             if (found.notes.isNotBlank()) Text(found.notes, color = P.Muted, fontSize = 13.sp)
@@ -75,7 +75,8 @@ fun UpdateCard(inSettings: Boolean) {
                     color = P.Muted, fontSize = 12.sp,
                 )
             } else {
-                Button(
+                ChunkyButton(
+                    "Update now ⬇️",
                     onClick = {
                         if (!Updater.canInstall(c)) {
                             status = "Allow \"Install unknown apps\" for Present, then come back and tap Update again."
@@ -94,9 +95,8 @@ fun UpdateCard(inSettings: Boolean) {
                             }
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = P.Leaf, contentColor = P.Bg),
-                    shape = RoundedCornerShape(16.dp),
-                ) { Text("Update") }
+                    color = P.Purple,
+                )
             }
         } else {
             Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.FLAVOR})", color = P.Text, fontSize = 15.sp)

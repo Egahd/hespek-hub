@@ -1,6 +1,12 @@
 # Present — stop the dumb scroll
 
-An Android app that steps in front of your feed apps and makes you choose on purpose.
+An Android app that steps in front of your feed apps and makes you choose on purpose. Bright, playful design: chunky buttons, streaks, levels, and a plant that grows as you choose real life.
+
+**Science-backed tools (Tools tab):**
+- **If-then plans** (implementation intentions, Gollwitzer & Sheeran 2006): "If I reach for TikTok when I'm in bed, then I'll read two pages". The pause shows your plan with a *Follow my plan* button.
+- **Urge surfing** (mindfulness-based relapse prevention, Bowen & Marlatt): a guided 60-second wave you can launch from the pause or the Tools tab.
+- **Phone diet**: greyscale (Holte & Ferraro), notifications off for feed apps (Kushlev et al. 2016), icons off the home screen, charging outside the bedroom; a checklist with shortcuts.
+- **Daily goal + bedtime**: a daily target for minutes in feed apps with a progress bar (pauses get longer once you're over it), and a night-time wind-down that pauses feeds with a sleepy nudge.
 
 **Two pause styles** (switch under *Pause style*):
 

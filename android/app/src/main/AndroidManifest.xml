@@ -85,6 +85,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".BedtimeReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".UpdateReceiver"
             android:exported="false" />
 

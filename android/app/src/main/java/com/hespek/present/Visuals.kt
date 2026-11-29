@@ -59,12 +59,13 @@ fun BreathingOrb(diameter: Dp, content: @Composable () -> Unit = {}) {
     Box(Modifier.size(diameter), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(diameter)) {
             val r = size.minDimension / 2f
-            drawCircle(P.Leaf.copy(alpha = 0.08f), r)
+            drawCircle(P.LeafDeep.copy(alpha = 0.12f), r)
+            drawCircle(P.Leaf, r * s, center = center.copy(y = center.y + 10f))  // chunky ledge
             drawCircle(
-                brush = Brush.radialGradient(listOf(P.Leaf.copy(alpha = 0.9f), P.LeafDeep.copy(alpha = 0.35f))),
+                brush = Brush.radialGradient(listOf(P.LeafDeep, P.Leaf)),
                 radius = r * s,
             )
-            drawCircle(P.Leaf.copy(alpha = 0.5f), r * s, style = Stroke(width = 3f))
+            drawCircle(P.OnPrimary.copy(alpha = 0.35f), r * s * 0.82f, style = Stroke(width = 6f))
         }
         content()
     }

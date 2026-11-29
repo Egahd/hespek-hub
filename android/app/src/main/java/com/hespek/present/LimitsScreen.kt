@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -46,6 +47,10 @@ fun LimitsScreen(onBack: () -> Unit) {
     var end by remember { mutableIntStateOf(Prefs.focusEnd(c)) }
     var weekdays by remember { mutableStateOf(Prefs.focusWeekdaysOnly(c)) }
     val hasUsage = remember { Perms.hasUsage(c) }
+    var goal by remember { mutableIntStateOf(Prefs.dailyGoal(c)) }
+    var bedOn by remember { mutableStateOf(Prefs.bedtimeOn(c)) }
+    var bedStart by remember { mutableIntStateOf(Prefs.bedStart(c)) }
+    var bedEnd by remember { mutableIntStateOf(Prefs.bedEnd(c)) }
 
     val apps = remember {
         Prefs.guarded(c).map { it to GateActivity.appLabel(c, it) }
@@ -59,11 +64,60 @@ fun LimitsScreen(onBack: () -> Unit) {
             .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
         TextButton(onClick = onBack) { Text("← Back", color = P.Leaf) }
-        Text("Focus & limits", color = P.Text, fontSize = 26.sp, fontWeight = FontWeight.Medium)
+        Text("🎯 Goal & limits", color = P.Text, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
         Spacer(Modifier.height(16.dp))
 
+        // ── Daily goal
+        Section("Daily phone goal")
+        Card {
+            Text(
+                "Total minutes a day in your guarded apps. Home shows your progress; once you're over, every pause gets 5 seconds longer.",
+                color = P.Muted, fontSize = 13.sp, lineHeight = 18.sp,
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                listOf(0, 30, 60, 90, 120).forEach { m ->
+                    val on = goal == m
+                    Text(
+                        if (m == 0) "Off" else "${m}m",
+                        color = if (on) P.OnPrimary else P.Text, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                            .background(if (on) P.Leaf else P.SurfaceHi)
+                            .clickable { goal = m; Prefs.setDailyGoal(c, m) }
+                            .padding(vertical = 12.dp),
+                    )
+                }
+            }
+            Science("Goal setting with regular feedback is one of the most reliable behaviour-change techniques (Michie et al., BCT taxonomy).")
+        }
+        Spacer(Modifier.height(20.dp))
+
+        // ── Bedtime
+        Section("🌙 Bedtime wind-down")
+        Card {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Pause feeds at night", color = P.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("Longer breath, a sleepy nudge, and only 5 minutes at a time.", color = P.Muted, fontSize = 12.sp)
+                }
+                Switch(
+                    checked = bedOn,
+                    onCheckedChange = { bedOn = it; Prefs.setBedtimeOn(c, it); Bedtime.schedule(c) },
+                    colors = SwitchDefaults.colors(checkedTrackColor = P.Purple, checkedThumbColor = P.OnPrimary),
+                )
+            }
+            if (bedOn) {
+                Spacer(Modifier.height(8.dp))
+                HourStepper("Wind down from", bedStart) { bedStart = it; Prefs.setBedHours(c, bedStart, bedEnd); Bedtime.schedule(c) }
+                HourStepper("Until morning", bedEnd) { bedEnd = it; Prefs.setBedHours(c, bedStart, bedEnd) }
+            }
+            Science("Phone use in bed is linked to later and worse sleep; a screen-free hour before bed is a standard sleep-hygiene recommendation.")
+        }
+        Spacer(Modifier.height(20.dp))
+
         // ── Focus hours
-        Section("Focus hours")
+        Section("🧠 Focus hours")
         Card {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -76,7 +130,7 @@ fun LimitsScreen(onBack: () -> Unit) {
                 Switch(
                     checked = focusOn,
                     onCheckedChange = { focusOn = it; Prefs.setFocusOn(c, it) },
-                    colors = SwitchDefaults.colors(checkedTrackColor = P.Leaf, checkedThumbColor = P.Bg),
+                    colors = SwitchDefaults.colors(checkedTrackColor = P.LeafDeep, checkedThumbColor = P.OnPrimary),
                 )
             }
             if (focusOn) {
@@ -88,7 +142,7 @@ fun LimitsScreen(onBack: () -> Unit) {
                     Switch(
                         checked = weekdays,
                         onCheckedChange = { weekdays = it; Prefs.setFocusWeekdaysOnly(c, it) },
-                        colors = SwitchDefaults.colors(checkedTrackColor = P.Leaf, checkedThumbColor = P.Bg),
+                        colors = SwitchDefaults.colors(checkedTrackColor = P.LeafDeep, checkedThumbColor = P.OnPrimary),
                     )
                 }
                 Text(
@@ -102,7 +156,7 @@ fun LimitsScreen(onBack: () -> Unit) {
 
         // ── Daily allowance
         Spacer(Modifier.height(20.dp))
-        Section("Daily allowance")
+        Section("⏳ Per-app allowance")
         Card {
             Text(
                 "Tap an app to set how many minutes a day it gets. When it's used up, the pause tells you — " +
@@ -150,7 +204,7 @@ fun LimitsScreen(onBack: () -> Unit) {
 @Composable
 private fun HourStepper(label: String, hour: Int, onChange: (Int) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
-        Text(label, color = P.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        Text(label, color = P.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
         RoundButton("−") { onChange((hour + 23) % 24) }
         Text(
             "${"%02d".format(hour)}:00", color = P.Text, fontSize = 18.sp, fontWeight = FontWeight.Medium,

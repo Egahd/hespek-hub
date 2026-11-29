@@ -42,12 +42,13 @@ object Detector {
         val now = System.currentTimeMillis()
         val pass = Prefs.passUntil(c, fg)
         val focus = Prefs.inFocus(c)
+        val bed = Prefs.inBedtime(c)
         val over = Allowance.exceeded(c, fg)
 
         if (now < pass) {
             // Inside a pass: only interrupt if focus hours began during an open-ended session,
             // or the daily allowance just ran out (once per day).
-            val focusStarted = focus && pass == SESSION
+            val focusStarted = (focus || bed) && pass == SESSION
             val allowanceHit = over && !Prefs.overNotified(c, fg)
             if (!focusStarted && !allowanceHit) return
         }
@@ -56,6 +57,7 @@ object Detector {
 
         val mode = when {
             focus -> GateActivity.MODE_FOCUS
+            bed -> GateActivity.MODE_BEDTIME
             over -> GateActivity.MODE_ALLOWANCE
             pass in 1 until SESSION && now - pass < 90_000 -> GateActivity.MODE_TIME_UP
             else -> GateActivity.MODE_NORMAL

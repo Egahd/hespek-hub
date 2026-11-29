@@ -8,6 +8,7 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         try {
             Weekly.schedule(context)
+            Bedtime.schedule(context)
             PresenceWidget.refresh(context)
         } catch (_: Exception) {
         }

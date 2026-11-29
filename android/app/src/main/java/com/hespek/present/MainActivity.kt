@@ -20,8 +20,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -30,10 +32,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -49,6 +47,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Weekly.schedule(this)
+        Bedtime.schedule(this)
         val start = if (intent.getStringExtra(EXTRA_SCREEN) == "insights") Screen.INSIGHTS else Screen.HOME
         setContent {
             PresentTheme {
@@ -95,21 +96,76 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-internal enum class Screen { HOME, APPS, GROUND, INSIGHTS, SETTINGS, LIMITS }
+/** The four tabs, plus sub-screens that open on top of a tab. */
+internal enum class Screen(val tab: Screen? = null) {
+    HOME, INSIGHTS, TOOLS, SETTINGS,
+    APPS(SETTINGS), LIMITS(SETTINGS), GROUND(TOOLS), URGE(TOOLS), PLANS(TOOLS), GUIDE(TOOLS);
+
+    val isTab get() = tab == null
+    val parent get() = tab ?: HOME
+}
 
 @Composable
 private fun App(start: Screen, refresh: Int, onChanged: () -> Unit, askNotifications: () -> Unit) {
     var screen by remember { mutableStateOf(start) }
-    BackHandler(enabled = screen != Screen.HOME) { screen = Screen.HOME }
-    when (screen) {
-        Screen.HOME -> Home(refresh, onChanged, askNotifications, go = { screen = it })
-        Screen.APPS -> AppPicker(onDone = { onChanged(); screen = Screen.HOME })
-        Screen.GROUND -> Grounding(onDone = { onChanged(); screen = Screen.HOME })
-        Screen.INSIGHTS -> Insights(onBack = { screen = Screen.HOME })
-        Screen.SETTINGS -> SettingsScreen(onBack = { onChanged(); screen = Screen.HOME })
-        Screen.LIMITS -> LimitsScreen(onBack = { onChanged(); screen = Screen.HOME })
+    val go: (Screen) -> Unit = { screen = it; onChanged() }
+    BackHandler(enabled = screen != Screen.HOME) { go(if (screen.isTab) Screen.HOME else screen.parent) }
+    val back = { go(screen.parent) }
+
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f)) {
+            when (screen) {
+                Screen.HOME -> Home(refresh, onChanged, askNotifications, go)
+                Screen.INSIGHTS -> Insights()
+                Screen.TOOLS -> ToolsTab(go)
+                Screen.SETTINGS -> SettingsScreen(go = go)
+                Screen.APPS -> AppPicker(onDone = back)
+                Screen.LIMITS -> LimitsScreen(onBack = back)
+                Screen.GROUND -> Grounding(onDone = back)
+                Screen.URGE -> UrgeSurfScreen(onBack = back)
+                Screen.PLANS -> PlansScreen(onBack = back)
+                Screen.GUIDE -> GuideScreen(onBack = back)
+            }
+        }
+        if (screen.isTab) BottomBar(screen, go)
     }
 }
+
+@Composable
+private fun BottomBar(current: Screen, go: (Screen) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(P.Surface)
+            .border(2.dp, P.Line)
+            .navigationBarsPadding()
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceAround,
+    ) {
+        listOf(
+            Triple(Screen.HOME, "🏡", "Home"),
+            Triple(Screen.INSIGHTS, "📊", "Insights"),
+            Triple(Screen.TOOLS, "🧰", "Tools"),
+            Triple(Screen.SETTINGS, "⚙️", "Settings"),
+        ).forEach { (s, emoji, label) ->
+            val on = s == current
+            Column(
+                Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (on) P.SurfaceHi else Color.Transparent)
+                    .border(2.dp, if (on) P.Line else Color.Transparent, RoundedCornerShape(16.dp))
+                    .clickable { go(s) }
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(emoji, fontSize = 22.sp)
+                Text(label, color = if (on) P.Text else P.Muted, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+            }
+        }
+    }
+}
+
+// ───────────────────────── Home
 
 @Composable
 private fun Home(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Unit, go: (Screen) -> Unit) {
@@ -117,17 +173,21 @@ private fun Home(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Un
     // Re-read everything whenever the activity resumes or something changes.
     val back = remember(refresh) { Prefs.get(c, Prefs.kBack()) }
     val gates = remember(refresh) { Prefs.get(c, Prefs.kGates()) }
-    val minutes = remember(refresh) { Prefs.get(c, Prefs.kMinutes()) }
+    val opened = remember(refresh) {
+        val since = Prefs.startOfToday()
+        Prefs.events(c).count { it.kind == Prefs.OPENED && it.time >= since }
+    }
     val total = remember(refresh) { Prefs.get(c, Prefs.K_BACK_TOTAL) }
     val stage = remember(refresh) { Prefs.stage(c) }
     val wilting = remember(refresh) { Prefs.wilting(c) }
-    val battery = remember(refresh) { Perms.ignoresBatteryLimits(c) }
     val streak = remember(refresh) { Prefs.streak(c) }
+    val goal = remember(refresh) { Prefs.dailyGoal(c) }
+    val usedToday = remember(refresh) { Allowance.totalGuardedMinutes(c) }
     val usage = remember(refresh) { Perms.hasUsage(c) }
     val overlay = remember(refresh) { Perms.hasOverlay(c) }
     val notif = remember(refresh) { Perms.hasNotifications(c) }
     val instant = remember(refresh) { Perms.hasAccessibility(c) }
-    // Lite build has no instant mode, so there's nothing to set up for it.
+    val battery = remember(refresh) { Perms.ignoresBatteryLimits(c) }
     val instantDone = instant || !BuildConfig.INSTANT
     val enabled = remember(refresh) { Prefs.isEnabled(c) }
     val guardedCount = remember(refresh) { Prefs.guarded(c).size }
@@ -136,66 +196,97 @@ private fun Home(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Un
     Column(
         Modifier
             .fillMaxSize()
-            .systemBarsPadding()
+            .statusBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .padding(horizontal = 18.dp, vertical = 12.dp),
     ) {
-        Text("PRESENT", color = P.Muted, fontSize = 12.sp, letterSpacing = 4.sp, fontWeight = FontWeight.SemiBold)
-        Text(greeting(back), color = P.Text, fontSize = 26.sp, fontWeight = FontWeight.Medium, lineHeight = 32.sp)
-        Spacer(Modifier.height(8.dp))
-        UpdateCard(inSettings = false)
+        // Header: streak + level chips
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("🔥 $streak", if (streak > 0) P.Orange else P.SurfaceHi)
+            Chip("🌱 Lv ${stage + 1}", P.Yellow)
+            Spacer(Modifier.weight(1f))
+            Chip(if (enabled && ready) "🛡️ On" else "🛡️ Off", if (enabled && ready) P.LeafDeep else P.SurfaceHi,
+                if (enabled && ready) P.OnPrimary else P.Text)
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(greeting(back), color = P.Text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 36.sp)
+        Spacer(Modifier.height(12.dp))
 
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 12.dp)
-                .height(260.dp)
-                .background(P.Surface, RoundedCornerShape(24.dp)),
-        ) {
-            PresencePlant(stage, back, wilting, Modifier.fillMaxSize().padding(top = 36.dp, bottom = 8.dp))
-            Column(
-                Modifier.align(Alignment.TopCenter).padding(12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                val next = Prefs.nextStageAt(stage)
+        UpdateCard(inSettings = false)
+        Spacer(Modifier.height(4.dp))
+
+        // Plant hero with level progress
+        Card {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("LEVEL ${stage + 1}", color = P.Sun, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(Prefs.STAGES[stage], color = P.Text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                }
+                if (wilting) Chip("💧 thirsty", P.TintSky)
+            }
+            Box(Modifier.fillMaxWidth().height(220.dp)) {
+                PresencePlant(stage, back, wilting, Modifier.fillMaxSize())
+            }
+            val next = Prefs.nextStageAt(stage)
+            val prev = listOf(0, 1, 10, 40, 100, 250)[stage]
+            if (next != null) {
+                FatBar((total - prev).toFloat() / (next - prev), P.LeafDeep)
                 Text(
-                    Prefs.STAGES[stage] + (next?.let { " · ${it - total} more to ${Prefs.STAGES[stage + 1]}" } ?: " · fully grown"),
-                    color = P.Text, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                    "$total / $next to ${Prefs.STAGES[stage + 1]}",
+                    color = P.Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp),
                 )
+            } else {
+                Text("Fully grown 🌳 · $total times you chose life", color = P.Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
+            Text(
+                if (wilting) "Today you let more through than you turned back. A few \"no thanks\" and it perks up."
+                else "Every time you choose life over the feed, it grows.",
+                color = P.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+
+        // Today's tiles
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Tile("✋", "$gates", "pauses", P.Sky, Modifier.weight(1f))
+            Tile("🌱", "$back", "turned back", P.Leaf, Modifier.weight(1f))
+            Tile("📱", "$opened", "let in", P.Purple, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(12.dp))
+
+        // Daily goal
+        Card {
+            if (goal > 0 && usedToday != null) {
+                val frac = usedToday.toFloat() / goal
+                Text("🎯 Today's phone goal", color = P.Text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                Spacer(Modifier.height(8.dp))
+                FatBar(frac, if (frac < 0.75f) P.LeafDeep else if (frac < 1f) P.Orange else P.Sun)
                 Text(
-                    when {
-                        wilting -> "It's thirsty — today you let more through than you turned back."
-                        back == 0 -> "It grows each time you choose life over the feed."
-                        else -> "$back today · $total all time"
-                    },
-                    color = if (wilting) P.Sun else P.Muted, fontSize = 12.sp, textAlign = TextAlign.Center,
+                    if (frac < 1f) "$usedToday of $goal min in feed apps · ${goal - usedToday} min left"
+                    else "$usedToday of $goal min · over your goal; pauses get longer",
+                    color = if (frac < 1f) P.Muted else P.Sun, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 6.dp),
                 )
+            } else {
+                Text("🎯 Set a daily phone goal", color = P.Text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                Text(
+                    if (!usage) "Needs Usage access (setup step 1)." else "Pick a target for time in feed apps. Clear goals plus feedback beat vague intentions.",
+                    color = P.Muted, fontSize = 13.sp,
+                )
+                TextButton(onClick = { go(Screen.LIMITS) }) { Text("Set my goal →", color = P.Leaf, fontWeight = FontWeight.Bold) }
             }
         }
+        Spacer(Modifier.height(12.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Stat("Pauses", "$gates", Modifier.weight(1f))
-            Stat("Chose life", "$back", Modifier.weight(1f))
-            Stat("Mins allowed", "$minutes", Modifier.weight(1f))
-        }
-        if (streak > 1) {
-            Spacer(Modifier.height(8.dp))
-            Text("🔥 $streak-day presence streak", color = P.Sun, fontSize = 14.sp)
-        }
-
-        Spacer(Modifier.height(20.dp))
+        // Setup
         if (!usage || !overlay || !notif || !instantDone || !battery) {
-            Section("Set up (one time)")
-            Card {
-                Text(
-                    "Present needs to see which app is open, and to show the pause screen on top of it. " +
-                        "Nothing leaves your phone.",
-                    color = P.Muted, fontSize = 14.sp,
-                )
-                Spacer(Modifier.height(10.dp))
+            Card(color = P.TintYellow) {
+                Text("⚡ Finish setup", color = P.Text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Present needs these to step in. Nothing leaves your phone.", color = P.Muted, fontSize = 13.sp)
+                Spacer(Modifier.height(6.dp))
                 PermRow("1. Usage access", usage) { c.startActivity(Perms.usageIntent()) }
                 PermRow("2. Display over other apps", overlay) { c.startActivity(Perms.overlayIntent(c)) }
-                PermRow("3. Notifications (optional)", notif) { askNotifications() }
+                PermRow("3. Notifications", notif) { askNotifications() }
                 PermRow("4. Battery: unrestricted", battery) {
                     try {
                         c.startActivity(Perms.batteryIntent(c))
@@ -205,34 +296,34 @@ private fun Home(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Un
                 }
                 if (!battery) {
                     Text(
-                        "Samsung and other phones put background apps to sleep, which silently stops the pause. " +
-                            "Allow this so Present keeps watching. On Samsung, also check Settings → Battery → " +
-                            "Background usage limits and make sure Present isn't in \"Sleeping apps\".",
+                        "Samsung puts background apps to sleep, which silently stops the pause. Also check " +
+                            "Settings → Battery → Background usage limits and make sure Present isn't a \"Sleeping app\".",
                         color = P.Muted, fontSize = 12.sp, lineHeight = 17.sp,
                     )
                 }
                 if (BuildConfig.INSTANT) {
-                    PermRow("5. Instant pause (recommended)", instant) { c.startActivity(Perms.accessibilityIntent()) }
-                }
-                if (!instantDone) {
-                    Text(
-                        "Catches apps the moment they open, like a bouncer at the door. In Accessibility, " +
-                            "find \"Present instant pause\" and switch it on. If it's greyed out, open App info, " +
-                            "tap ⋮ → Allow restricted settings, then try again.",
-                        color = P.Muted, fontSize = 12.sp, lineHeight = 17.sp,
-                    )
-                    TextButton(onClick = { c.startActivity(Perms.appInfoIntent(c)) }) {
-                        Text("Open App info", color = P.Leaf, fontSize = 13.sp)
+                    PermRow("5. Instant pause", instant) { c.startActivity(Perms.accessibilityIntent()) }
+                    if (!instant) {
+                        Text(
+                            "In Accessibility, switch on \"Present instant pause\". If it's greyed out: App info → ⋮ → Allow restricted settings.",
+                            color = P.Muted, fontSize = 12.sp, lineHeight = 17.sp,
+                        )
+                        TextButton(onClick = { c.startActivity(Perms.appInfoIntent(c)) }) {
+                            Text("Open App info", color = P.Leaf, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
         }
 
+        // Guard switch
         Card {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("🛡️", fontSize = 30.sp)
+                Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Mindful gate", color = P.Text, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                    Text("Mindful gate", color = P.Text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
                     Text(
                         if (!ready) "Finish setup to turn on"
                         else if (enabled) "Watching $guardedCount apps${if (instant) " · instant" else ""}"
@@ -248,40 +339,32 @@ private fun Home(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Un
                         if (on) GuardService.start(c) else GuardService.stop(c)
                         onChanged()
                     },
-                    colors = SwitchDefaults.colors(checkedTrackColor = P.Leaf, checkedThumbColor = P.Bg),
+                    colors = SwitchDefaults.colors(checkedTrackColor = P.LeafDeep, checkedThumbColor = P.OnPrimary),
                 )
             }
-            Row {
-                TextButton(onClick = { go(Screen.APPS) }, modifier = Modifier.weight(1f)) { Text("Apps →", color = P.Leaf) }
-                TextButton(onClick = { go(Screen.LIMITS) }, modifier = Modifier.weight(1f)) { Text("Focus & limits →", color = P.Leaf) }
-            }
-            Row {
-                TextButton(onClick = { go(Screen.SETTINGS) }, modifier = Modifier.weight(1f)) { Text("Settings →", color = P.Leaf) }
-                TextButton(onClick = { go(Screen.INSIGHTS) }, modifier = Modifier.weight(1f)) { Text("Insights →", color = P.Leaf) }
-            }
         }
+        Spacer(Modifier.height(16.dp))
 
-        Spacer(Modifier.height(20.dp))
         Section("Right now")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Action("🖐️", "Ground me", "5-4-3-2-1 senses", Modifier.weight(1f)) { go(Screen.GROUND) }
-            Action("🎲", "Give me a quest", "Something real", Modifier.weight(1f)) {
-                QuestHolder.next()
-                onChanged()
+            Tile("🌊", "Surf the urge", "60-second reset", P.Sky, Modifier.weight(1f)) { go(Screen.URGE) }
+            Tile("🖐️", "Ground me", "5-4-3-2-1 senses", P.Purple, Modifier.weight(1f)) { go(Screen.GROUND) }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Tile("🎲", "Quest", "Something real", P.Yellow, Modifier.weight(1f), textColor = P.Text) {
+                QuestHolder.next(); onChanged()
             }
+            Tile("📝", "My plans", "If-then plans", P.Orange, Modifier.weight(1f), textColor = P.Text) { go(Screen.PLANS) }
         }
         val quest = remember(refresh) { QuestHolder.current }
         if (quest != null) {
             Spacer(Modifier.height(10.dp))
-            Card { Text(quest, color = P.Text, fontSize = 17.sp, lineHeight = 24.sp) }
+            Card(color = P.TintYellow) {
+                Text("🎲 YOUR QUEST", color = P.Sun, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                Text(quest, color = P.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, lineHeight = 25.sp)
+            }
         }
-
-        Spacer(Modifier.height(24.dp))
-        Text(
-            "How it works: when you open a feed app, Present steps in. You breathe first — longer each time " +
-                "you come back today — then decide on purpose: get in for a set time, or go live a little.",
-            color = P.Muted, fontSize = 13.sp, lineHeight = 19.sp,
-        )
         Spacer(Modifier.height(24.dp))
     }
 }
@@ -296,68 +379,66 @@ private object QuestHolder {
 private fun greeting(back: Int): String {
     val h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
     val part = when (h) {
-        in 5..11 -> "Good morning."
-        in 12..17 -> "Good afternoon."
-        in 18..22 -> "Good evening."
-        else -> "It's late. Rest?"
+        in 5..11 -> "Good morning"
+        in 12..17 -> "Good afternoon"
+        in 18..22 -> "Good evening"
+        else -> "It's late"
     }
-    return if (back >= 5) "$part\nYou're really here today." else "$part\nBe where your feet are."
-}
-
-@Composable
-internal fun Section(text: String) = Text(
-    text.uppercase(), color = P.Muted, fontSize = 12.sp, letterSpacing = 2.sp,
-    modifier = Modifier.padding(bottom = 8.dp),
-)
-
-@Composable
-internal fun Card(content: @Composable () -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(P.Surface, RoundedCornerShape(20.dp))
-            .padding(16.dp),
-    ) { content() }
-}
-
-@Composable
-private fun Stat(label: String, value: String, modifier: Modifier) {
-    Column(
-        modifier
-            .background(P.Surface, RoundedCornerShape(18.dp))
-            .padding(vertical = 14.dp, horizontal = 12.dp),
-    ) {
-        Text(value, color = P.Text, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
-        Text(label, color = P.Muted, fontSize = 12.sp)
+    return when {
+        back >= 5 -> "$part! You're on fire today 🔥"
+        h >= 23 || h < 5 -> "$part. Time to rest? 🌙"
+        else -> "$part! Be where your feet are 👣"
     }
 }
 
 @Composable
 private fun PermRow(label: String, granted: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(enabled = !granted, onClick = onClick)
-            .padding(vertical = 10.dp),
+        Modifier.fillMaxWidth().clickable(enabled = !granted, onClick = onClick).padding(vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, color = P.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
-        Text(if (granted) "✓ Done" else "Grant →", color = if (granted) P.Leaf else P.Sun, fontSize = 14.sp)
+        Text(label, color = P.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        if (granted) Chip("✓ Done", P.LeafDeep, P.OnPrimary) else Chip("Grant →", P.Orange)
     }
 }
 
+// ───────────────────────── Tools tab
+
 @Composable
-private fun Action(emoji: String, title: String, sub: String, modifier: Modifier, onClick: () -> Unit) {
+private fun ToolsTab(go: (Screen) -> Unit) {
     Column(
-        modifier
-            .background(P.SurfaceHi, RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
-            .padding(16.dp),
+        Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 16.dp),
     ) {
-        Text(emoji, fontSize = 26.sp)
-        Spacer(Modifier.height(6.dp))
-        Text(title, color = P.Text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-        Text(sub, color = P.Muted, fontSize = 12.sp)
+        Text("Tools", color = P.Text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+        Text("Science-backed ways to need your phone less.", color = P.Muted, fontSize = 14.sp)
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Tile("🌊", "Urge surfing", "Ride out a craving", P.Sky, Modifier.weight(1f)) { go(Screen.URGE) }
+            Tile("📝", "If-then plans", "Decide in advance", P.Orange, Modifier.weight(1f), textColor = P.Text) { go(Screen.PLANS) }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Tile("🥗", "Phone diet", "Greyscale & notifications", P.Leaf, Modifier.weight(1f)) { go(Screen.GUIDE) }
+            Tile("🖐️", "Grounding", "5-4-3-2-1 senses", P.Purple, Modifier.weight(1f)) { go(Screen.GROUND) }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Tile("🎯", "Goal & bedtime", "Focus, limits, wind-down", P.Yellow, Modifier.weight(1f), textColor = P.Text) { go(Screen.LIMITS) }
+            Tile("📱", "Guarded apps", "Choose what to pause", P.SurfaceHi, Modifier.weight(1f), textColor = P.Text) { go(Screen.APPS) }
+        }
+        Spacer(Modifier.height(20.dp))
+        Card(color = P.SurfaceHi) {
+            Text("🔬 What the research says", color = P.Text, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.height(6.dp))
+            listOf(
+                "A short pause before opening an app breaks autopilot: in a 2023 study (Grüning et al., PNAS), a one-second delay app cut opening attempts substantially.",
+                "If-then plans are among the best-supported habit techniques (Gollwitzer & Sheeran meta-analysis).",
+                "Removing cues (icons, notifications, colour) works better than willpower.",
+                "Urges peak and pass. Riding them out weakens the habit loop.",
+            ).forEach { Text("• $it", color = P.Text, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(vertical = 3.dp)) }
+        }
+        Spacer(Modifier.height(24.dp))
     }
 }
 
@@ -377,7 +458,7 @@ private fun AppPicker(onDone: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(20.dp)) {
-        Text("Which apps pull you in?", color = P.Text, fontSize = 24.sp, fontWeight = FontWeight.Medium)
+        Text("📱 Which apps pull you in?", color = P.Text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
         Text("Present pauses you before these open.", color = P.Muted, fontSize = 14.sp)
         Spacer(Modifier.height(12.dp))
         val list = apps
@@ -389,29 +470,26 @@ private fun AppPicker(onDone: () -> Unit) {
             LazyColumn(Modifier.weight(1f)) {
                 items(list, key = { it.pkg }) { app ->
                     val on = app.pkg in selected
+                    val toggle = { selected = if (on) selected - app.pkg else selected + app.pkg }
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clickable { selected = if (on) selected - app.pkg else selected + app.pkg }
-                            .padding(vertical = 4.dp),
+                            .padding(vertical = 4.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (on) P.SurfaceHi else P.Surface)
+                            .clickable { toggle() }
+                            .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Checkbox(
-                            checked = on,
-                            onCheckedChange = { selected = if (on) selected - app.pkg else selected + app.pkg },
-                            colors = CheckboxDefaults.colors(checkedColor = P.Leaf, checkmarkColor = P.Bg),
-                        )
-                        Text(app.label, color = P.Text, fontSize = 16.sp)
+                        CheckDot(on) { toggle() }
+                        Spacer(Modifier.width(12.dp))
+                        Text(app.label, color = P.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
         }
-        Button(
-            onClick = { Prefs.setGuarded(c, selected); onDone() },
-            colors = ButtonDefaults.buttonColors(containerColor = P.Leaf, contentColor = P.Bg),
-            shape = RoundedCornerShape(18.dp),
-            modifier = Modifier.fillMaxWidth().height(54.dp),
-        ) { Text("Save (${selected.size})", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
+        Spacer(Modifier.height(8.dp))
+        ChunkyButton("Save (${selected.size})", onClick = { Prefs.setGuarded(c, selected); onDone() })
     }
 }
 
@@ -427,14 +505,14 @@ private fun loadApps(c: Context): List<AppEntry> {
 
 // ───────────────────────── 5-4-3-2-1 grounding
 
-private data class Sense(val count: Int, val verb: String, val hint: String)
+private data class Sense(val count: Int, val verb: String, val hint: String, val color: Color)
 
 private val senses = listOf(
-    Sense(5, "you can SEE", "Look slowly around. Name them in your head."),
-    Sense(4, "you can FEEL", "Clothes on skin, the chair, the air, your feet."),
-    Sense(3, "you can HEAR", "Near and far. Even the quiet ones."),
-    Sense(2, "you can SMELL", "Lean in close to something if you need to."),
-    Sense(1, "you can TASTE", "Or one thing you're grateful for."),
+    Sense(5, "you can SEE", "Look slowly around. Name them in your head.", P.Sky),
+    Sense(4, "you can FEEL", "Clothes on skin, the chair, the air, your feet.", P.Purple),
+    Sense(3, "you can HEAR", "Near and far. Even the quiet ones.", P.Leaf),
+    Sense(2, "you can SMELL", "Lean in close to something if you need to.", P.Orange),
+    Sense(1, "you can TASTE", "Or one thing you're grateful for.", P.Yellow),
 )
 
 @Composable
@@ -449,52 +527,45 @@ private fun Grounding(onDone: () -> Unit) {
         verticalArrangement = Arrangement.Center,
     ) {
         if (idx >= senses.size) {
-            Text("🌿", fontSize = 56.sp)
+            Text("🌿", fontSize = 72.sp)
             Spacer(Modifier.height(12.dp))
-            Text("You're here.", color = P.Text, fontSize = 30.sp, fontWeight = FontWeight.Medium)
+            Text("You're here.", color = P.Text, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.height(8.dp))
-            Text("Notice how your body feels now compared to a minute ago.",
-                color = P.Muted, fontSize = 15.sp, textAlign = TextAlign.Center)
+            Text("Notice how your body feels now compared to a minute ago.", color = P.Muted, fontSize = 15.sp, textAlign = TextAlign.Center)
             Spacer(Modifier.height(32.dp))
-            Button(
-                onClick = { Prefs.choseLife(c); onDone() },
-                colors = ButtonDefaults.buttonColors(containerColor = P.Leaf, contentColor = P.Bg),
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-            ) { Text("Grow a leaf & finish", fontSize = 17.sp) }
+            ChunkyButton("Grow a leaf & finish 🌱", onClick = { Prefs.choseLife(c); onDone() })
         } else {
-        val s = senses[idx]
-        Text("${idx + 1} / ${senses.size}", color = P.Muted, fontSize = 13.sp)
-        Spacer(Modifier.height(16.dp))
-        Text("${s.count}", color = P.Sun, fontSize = 88.sp, fontWeight = FontWeight.Bold)
-        Text("things ${s.verb}", color = P.Text, fontSize = 24.sp, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(8.dp))
-        Text(s.hint, color = P.Muted, fontSize = 15.sp, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(36.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            repeat(s.count) { i ->
-                Box(
-                    Modifier
-                        .size(44.dp)
-                        .then(
-                            if (i < taps) Modifier.background(P.Leaf, CircleShape)
-                            else Modifier.border(2.dp, P.Leaf.copy(alpha = 0.5f), CircleShape)
-                        )
-                )
+            val s = senses[idx]
+            Chip("${idx + 1} / ${senses.size}", P.SurfaceHi)
+            Spacer(Modifier.height(16.dp))
+            Text("${s.count}", color = s.color.darker(0.85f), fontSize = 110.sp, fontWeight = FontWeight.ExtraBold)
+            Text("things ${s.verb}", color = P.Text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(8.dp))
+            Text(s.hint, color = P.Muted, fontSize = 15.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(32.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                repeat(s.count) { i ->
+                    Box(
+                        Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(if (i < taps) s.color else P.Surface)
+                            .border(3.dp, if (i < taps) s.color.darker() else P.Line, CircleShape)
+                    )
+                }
             }
-        }
-        Spacer(Modifier.height(36.dp))
-        Button(
-            onClick = {
-                taps++
-                if (taps >= s.count) { idx++; taps = 0 }
-            },
-            colors = ButtonDefaults.buttonColors(containerColor = P.SurfaceHi, contentColor = P.Text),
-            shape = RoundedCornerShape(18.dp),
-            modifier = Modifier.width(220.dp).height(64.dp),
-        ) { Text("Found one", fontSize = 18.sp) }
-        Spacer(Modifier.height(12.dp))
-        TextButton(onClick = onDone) { Text("Exit", color = P.Muted) }
+            Spacer(Modifier.height(32.dp))
+            ChunkyButton(
+                "Found one ✨",
+                onClick = {
+                    taps++
+                    if (taps >= s.count) { idx++; taps = 0 }
+                },
+                color = s.color,
+                contentColor = if (s.color == P.Yellow || s.color == P.Orange) P.Text else P.OnPrimary,
+            )
+            Spacer(Modifier.height(12.dp))
+            TextButton(onClick = onDone) { Text("Exit", color = P.Muted) }
         }
     }
 }
