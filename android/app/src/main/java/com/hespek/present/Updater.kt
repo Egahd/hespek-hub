@@ -53,6 +53,15 @@ object Updater {
 
     suspend fun check(): Info? = withContext(Dispatchers.IO) { checkBlocking() }
 
+    /** The APK's public download link, for installing through the browser if the in-app install is blocked. */
+    fun browserIntent() = Intent(Intent.ACTION_VIEW, Uri.parse(BASE + apkName()))
+
+    /** Last failed in-app install, only if it's about a version newer than this one. */
+    fun lastError(c: Context): String? {
+        val sp = c.getSharedPreferences("present_update", Context.MODE_PRIVATE)
+        return if (sp.getInt("error_code", 0) > BuildConfig.VERSION_CODE) sp.getString("last_error", null) else null
+    }
+
     /** Android needs "Install unknown apps" allowed for Present before it can update itself. */
     fun canInstall(c: Context) = c.packageManager.canRequestPackageInstalls()
 
@@ -60,14 +69,12 @@ object Updater {
         Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${c.packageName}"))
 
     /** Downloads the APK straight into an install session, then asks Android to install it. */
-    suspend fun install(c: Context, onProgress: (Float) -> Unit) = withContext(Dispatchers.IO) {
+    suspend fun install(c: Context, code: Int, onProgress: (Float) -> Unit) = withContext(Dispatchers.IO) {
+        c.getSharedPreferences("present_update", Context.MODE_PRIVATE).edit()
+            .putInt("pending_code", code).remove("last_error").putInt("error_code", 0).apply()
         val installer = c.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(c.packageName)
-            if (Build.VERSION.SDK_INT >= 31) {
-                // Silent when Android allows it (Present installed the current copy itself).
-                setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
-            }
         }
         val sessionId = installer.createSession(params)
         val session = installer.openSession(sessionId)
@@ -150,8 +157,8 @@ class UpdateReceiver : BroadcastReceiver() {
             PackageInstaller.STATUS_SUCCESS -> Unit // the app restarts on the new version
             else -> {
                 val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "Update failed"
-                context.getSharedPreferences("present_update", Context.MODE_PRIVATE)
-                    .edit().putString("last_error", msg).apply()
+                val sp = context.getSharedPreferences("present_update", Context.MODE_PRIVATE)
+                sp.edit().putString("last_error", msg).putInt("error_code", sp.getInt("pending_code", 0)).apply()
             }
         }
     }

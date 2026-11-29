@@ -86,9 +86,12 @@ fun DailyQuests(refresh: Int) {
                 ) { Text(if (done) "✓" else q.emoji, fontSize = 20.sp, fontWeight = FontWeight.Black, color = P.Text) }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(q.title, color = P.Text, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
-                    Spacer(Modifier.height(4.dp))
-                    FatBar(progress.toFloat() / q.target, if (done) P.Orange else P.LeafDeep)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(q.title, color = P.Text, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                        Text("$progress/${q.target}", color = P.Muted, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    FatBar(progress.toFloat() / q.target, if (done) P.Orange else P.LeafDeep, track = P.Line)
                 }
                 Spacer(Modifier.width(10.dp))
                 Text(

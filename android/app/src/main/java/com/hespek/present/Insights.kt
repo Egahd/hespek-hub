@@ -116,16 +116,25 @@ fun Insights(onBack: (() -> Unit)? = null) {
         Spacer(Modifier.height(12.dp))
 
         // Hero number
-        Card {
-            Text(
-                if (backPct == null) "—" else "$backPct%",
-                color = P.Leaf, fontSize = 56.sp, fontWeight = FontWeight.ExtraBold,
-            )
-            Text(
-                if (backPct == null) "No pauses yet this week. Open a guarded app to see it work."
-                else "of pauses this week ended with you choosing not to open the app.",
-                color = P.Muted, fontSize = 14.sp,
-            )
+        if (backPct == null) {
+            Card(color = P.TintSky) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("🔭", fontSize = 44.sp)
+                    Spacer(Modifier.width(14.dp))
+                    Column {
+                        Text("Nothing to show yet", color = P.Text, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                        Text(
+                            "Turn on the Mindful gate and open a guarded app. Your stats fill in from the first pause.",
+                            color = P.Muted, fontSize = 14.sp, lineHeight = 19.sp,
+                        )
+                    }
+                }
+            }
+        } else {
+            Card {
+                Text("$backPct%", color = P.Leaf, fontSize = 56.sp, fontWeight = FontWeight.Black)
+                Text("of pauses this week ended with you choosing not to open the app.", color = P.Muted, fontSize = 14.sp)
+            }
         }
 
         Spacer(Modifier.height(16.dp))
@@ -167,7 +176,10 @@ fun Insights(onBack: (() -> Unit)? = null) {
                     "${d.back} turned back · ${d.opened} let through",
                 color = P.Text, fontSize = 14.sp,
             )
-            Text("Tap a day to see its numbers.", color = P.Muted, fontSize = 12.sp)
+            Text(
+                if (week.all { it.back + it.opened == 0 }) "Bars appear here as you pause, day by day." else "Tap a day to see its numbers.",
+                color = P.Muted, fontSize = 12.sp,
+            )
         }
 
         Spacer(Modifier.height(16.dp))

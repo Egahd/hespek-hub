@@ -219,7 +219,7 @@ private fun Home(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Un
                 if (enabled && ready) P.OnPrimary else P.Text)
         }
         Spacer(Modifier.height(12.dp))
-        Text(greeting(back), color = P.Text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 36.sp)
+        Text(greeting(back), color = P.Text, fontSize = 26.sp, fontWeight = FontWeight.Black, lineHeight = 32.sp)
         Spacer(Modifier.height(12.dp))
 
         UpdateCard(inSettings = false)

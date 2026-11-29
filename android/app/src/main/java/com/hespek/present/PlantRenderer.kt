@@ -34,18 +34,71 @@ object PlantRenderer {
         strokeCap = Paint.Cap.ROUND
     }
 
+    private const val POT = 0xFFD9744A.toInt()
+    private const val POT_RIM = 0xFFB65B36.toInt()
+    private const val POT_SHADE = 0xFFC2653F.toInt()
+    private const val DIRT = 0xFF5B3A26.toInt()
+    private const val HILL = 0xFFE3F4D7.toInt()
+    private const val HILL_BACK = 0xFFEFF8E6.toInt()
+    private const val SKY_SUN = 0xFFFFE7A3.toInt()
+
+    /**
+     * Draws a little scene: sun, hills, terracotta pot and the plant.
+     * The plant itself is drawn in a centred square so it never looks lost on a wide card.
+     */
     fun draw(canvas: Canvas, w: Float, h: Float, stage: Int, leavesToday: Int, wilting: Boolean, swayDeg: Float = 0f) {
+        // Backdrop
+        fill.shader = null
+        fill.color = SKY_SUN
+        canvas.drawCircle(w * 0.80f, h * 0.24f, minOf(w, h) * 0.16f, fill)
+        fill.color = HILL_BACK
+        canvas.drawOval(RectF(-w * 0.2f, h * 0.70f, w * 0.65f, h * 1.25f), fill)
+        fill.color = HILL
+        canvas.drawOval(RectF(w * 0.25f, h * 0.76f, w * 1.25f, h * 1.3f), fill)
+
+        val s = minOf(w, h)
+        canvas.save()
+        canvas.translate((w - s) / 2f, h - s)
+        drawScene(canvas, s, s, stage, leavesToday, wilting, swayDeg)
+        canvas.restore()
+    }
+
+    private fun drawScene(canvas: Canvas, w: Float, h: Float, stage: Int, leavesToday: Int, wilting: Boolean, swayDeg: Float) {
         val baseX = w / 2f
-        val groundY = h * 0.86f
+        val groundY = h * 0.72f          // soil line
         val leafA = if (wilting) WILT else LEAF
         val leafB = if (wilting) WILT_DEEP else LEAF_DEEP
 
-        // Pot
+        // Ground shadow
         fill.shader = null
-        fill.color = SOIL
-        canvas.drawRoundRect(RectF(baseX - w * 0.14f, groundY - h * 0.01f, baseX + w * 0.14f, groundY + h * 0.11f), 18f, 18f, fill)
-        fill.color = (SOIL and 0x00FFFFFF) or (0xB3 shl 24)
-        canvas.drawRoundRect(RectF(baseX - w * 0.17f, groundY - h * 0.03f, baseX + w * 0.17f, groundY + h * 0.01f), 10f, 10f, fill)
+        fill.color = 0x22000000
+        canvas.drawOval(RectF(baseX - w * 0.24f, h * 0.93f, baseX + w * 0.24f, h * 0.99f), fill)
+
+        // Terracotta pot: tapered body, darker side, thick rim, soil
+        val top = groundY + h * 0.03f
+        val bottom = h * 0.95f
+        val body = Path().apply {
+            moveTo(baseX - w * 0.19f, top)
+            lineTo(baseX + w * 0.19f, top)
+            lineTo(baseX + w * 0.14f, bottom)
+            quadTo(baseX, bottom + h * 0.02f, baseX - w * 0.14f, bottom)
+            close()
+        }
+        fill.color = POT
+        canvas.drawPath(body, fill)
+        val shade = Path().apply {
+            moveTo(baseX + w * 0.07f, top)
+            lineTo(baseX + w * 0.19f, top)
+            lineTo(baseX + w * 0.14f, bottom)
+            lineTo(baseX + w * 0.05f, bottom + h * 0.01f)
+            close()
+        }
+        fill.color = POT_SHADE
+        canvas.drawPath(shade, fill)
+        fill.color = POT_RIM
+        canvas.drawRoundRect(RectF(baseX - w * 0.22f, groundY - h * 0.02f, baseX + w * 0.22f, top + h * 0.03f), 14f, 14f, fill)
+        fill.color = DIRT
+        canvas.drawOval(RectF(baseX - w * 0.18f, groundY - h * 0.025f, baseX + w * 0.18f, groundY + h * 0.02f), fill)
 
         canvas.save()
         canvas.rotate(swayDeg, baseX, groundY)
@@ -59,9 +112,21 @@ object PlantRenderer {
         stage: Int, leavesToday: Int, wilting: Boolean, leafA: Int, leafB: Int,
     ) {
         if (stage == 0 && leavesToday == 0) {
+            // A seed just breaking the soil, with a tiny curled shoot.
             fill.shader = null
-            fill.color = SUN
-            canvas.drawOval(RectF(baseX - w * 0.025f, groundY - h * 0.045f, baseX + w * 0.025f, groundY - h * 0.01f), fill)
+            fill.color = 0xFF8A5A3C.toInt()
+            canvas.drawOval(RectF(baseX - w * 0.045f, groundY - h * 0.05f, baseX + w * 0.045f, groundY + h * 0.005f), fill)
+            fill.color = 0xFFA8754F.toInt()
+            canvas.drawOval(RectF(baseX - w * 0.03f, groundY - h * 0.045f, baseX + w * 0.0f, groundY - h * 0.02f), fill)
+            stroke.color = LEAF_DEEP
+            stroke.strokeWidth = w * 0.018f
+            val shoot = Path().apply {
+                moveTo(baseX, groundY - h * 0.045f)
+                quadTo(baseX - w * 0.01f, groundY - h * 0.12f, baseX + w * 0.035f, groundY - h * 0.13f)
+            }
+            canvas.drawPath(shoot, stroke)
+            fill.color = LEAF
+            canvas.drawOval(RectF(baseX + w * 0.02f, groundY - h * 0.16f, baseX + w * 0.085f, groundY - h * 0.115f), fill)
             return
         }
         val n = leavesToday.coerceIn(0, 22)
@@ -109,7 +174,7 @@ object PlantRenderer {
         canvas: Canvas, w: Float, h: Float, baseX: Float, groundY: Float,
         stage: Int, leavesToday: Int, wilting: Boolean, leafA: Int, leafB: Int,
     ) {
-        val trunkH = h * (if (stage >= 5) 0.42f else 0.34f)
+        val trunkH = h * (if (stage >= 5) 0.34f else 0.28f)
         val topY = groundY - trunkH
         val trunk = Path().apply {
             moveTo(baseX - w * 0.035f, groundY)

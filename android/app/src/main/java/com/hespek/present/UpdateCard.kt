@@ -1,6 +1,10 @@
 package com.hespek.present
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,6 +42,7 @@ fun UpdateCard(inSettings: Boolean) {
     var status by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(-1f) }
+    val blocked = remember { Updater.lastError(c) }
 
     fun check() {
         busy = true
@@ -47,7 +52,7 @@ fun UpdateCard(inSettings: Boolean) {
                 info = Updater.check()
                 if (info == null && inSettings) status = "You're on the latest version ✓"
             } catch (e: Exception) {
-                if (inSettings) status = "Couldn't check: ${e.message ?: "no connection"}"
+                if (inSettings) status = "Couldn't check right now. Are you online?"
             }
             busy = false
         }
@@ -60,20 +65,29 @@ fun UpdateCard(inSettings: Boolean) {
 
     Card(color = if (found != null) P.TintLavender else P.Surface) {
         if (found != null) {
-            Text("Update available · ${found.name}", color = P.Text, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-            if (found.notes.isNotBlank()) Text(found.notes, color = P.Muted, fontSize = 13.sp)
-            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("🎁", fontSize = 30.sp)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("New version ready", color = P.Text, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                    Text(found.notes.ifBlank { found.name }, color = P.Muted, fontSize = 13.sp)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
             if (progress >= 0f) {
-                LinearProgressIndicator(
-                    progress = { progress.coerceIn(0f, 1f) },
-                    color = P.Leaf, trackColor = P.SurfaceHi,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(6.dp))
+                FatBar(progress, P.Purple, animate = false)
                 Text(
-                    if (progress < 1f) "Downloading… ${(progress * 100).toInt()}%" else "Installing — confirm if Android asks.",
-                    color = P.Muted, fontSize = 12.sp,
+                    if (progress < 1f) "Downloading… ${(progress * 100).toInt()}%" else "Installing. Confirm if Android asks.",
+                    color = P.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp),
                 )
+            } else if (blocked != null) {
+                // The phone refused the in-app install (usually Play Protect); the browser route works.
+                Text(
+                    "Your phone blocked the in-app install. Get it through the browser instead: tap below, then open the download.",
+                    color = P.Text, fontSize = 13.sp, lineHeight = 18.sp,
+                )
+                Spacer(Modifier.height(10.dp))
+                ChunkyButton("Download in browser ⬇️", onClick = { c.startActivity(Updater.browserIntent()) }, color = P.Purple)
             } else {
                 ChunkyButton(
                     "Update now ⬇️",
@@ -86,29 +100,30 @@ fun UpdateCard(inSettings: Boolean) {
                             status = null
                             scope.launch {
                                 try {
-                                    Updater.install(c) { progress = it }
+                                    Updater.install(c, found.code) { progress = it }
                                     progress = 1f
                                 } catch (e: Exception) {
                                     progress = -1f
-                                    status = "Update failed: ${e.message ?: "unknown error"}"
+                                    status = "Download failed. Check your connection and try again."
                                 }
                             }
                         }
                     },
                     color = P.Purple,
                 )
+                TextButton(onClick = { c.startActivity(Updater.browserIntent()) }) {
+                    Text("Or download in browser", color = P.Muted, fontSize = 13.sp)
+                }
             }
         } else {
-            Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.FLAVOR})", color = P.Text, fontSize = 15.sp)
-            TextButton(onClick = { check() }, enabled = !busy) {
-                Text(if (busy) "Checking…" else "Check for updates", color = P.Leaf)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Version ${BuildConfig.VERSION_NAME}", color = P.Text, fontSize = 17.sp, fontWeight = FontWeight.Black)
+                    Text(if (BuildConfig.FLAVOR == "lite") "Lite edition" else "Full edition", color = P.Muted, fontSize = 13.sp)
+                }
+                ChunkyOutline(if (busy) "Checking…" else "Check", onClick = { if (!busy) check() }, modifier = Modifier.width(120.dp), height = 44.dp)
             }
         }
-        val lastError = remember {
-            c.getSharedPreferences("present_update", android.content.Context.MODE_PRIVATE).getString("last_error", null)
-        }
-        (status ?: lastError?.let { if (inSettings) "Last update attempt: $it" else null })?.let {
-            Text(it, color = P.Sun, fontSize = 12.sp)
-        }
+        status?.let { Text(it, color = P.Sun, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp)) }
     }
 }

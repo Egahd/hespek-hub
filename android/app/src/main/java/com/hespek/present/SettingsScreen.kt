@@ -3,6 +3,7 @@ package com.hespek.present
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -100,15 +101,24 @@ internal fun SettingsScreen(go: (Screen) -> Unit) {
         if (style == "quick") {
             Spacer(Modifier.height(20.dp))
             Card {
-                Text("Breath length: ${secs.toInt()} s", color = P.Text, fontSize = 16.sp)
-                Slider(
-                    value = secs,
-                    onValueChange = { secs = it },
-                    onValueChangeFinished = { Prefs.setQuickSeconds(c, secs.toInt()) },
-                    valueRange = 1f..15f,
-                    steps = 13,
-                    colors = SliderDefaults.colors(thumbColor = P.Leaf, activeTrackColor = P.LeafDeep, inactiveTrackColor = P.SurfaceHi),
-                )
+                Text("Breath length", color = P.Text, fontSize = 17.sp, fontWeight = FontWeight.Black)
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf(1, 2, 3, 5, 8, 10, 15).forEach { v ->
+                        val on = secs.toInt() == v
+                        Text(
+                            "${v}s",
+                            color = if (on) P.OnPrimary else P.Text, fontSize = 15.sp, fontWeight = FontWeight.Black,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (on) P.Leaf else P.SurfaceHi)
+                                .clickable { secs = v.toFloat(); Prefs.setQuickSeconds(c, v) }
+                                .padding(vertical = 12.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
                 Text("Even one second is enough to break the autopilot.", color = P.Muted, fontSize = 12.sp)
             }
             Spacer(Modifier.height(12.dp))
@@ -142,14 +152,13 @@ internal fun SettingsScreen(go: (Screen) -> Unit) {
                 color = P.Muted, fontSize = 13.sp, lineHeight = 18.sp,
             )
             Spacer(Modifier.height(10.dp))
-            Row {
-                TextButton(onClick = {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ChunkyButton("💾 Back up", onClick = {
                     val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
                     exporter.launch("present-backup-$day.json")
-                }) { Text("Back up now", color = P.Leaf) }
-                TextButton(onClick = { importer.launch(arrayOf("application/json", "text/plain", "*/*")) }) {
-                    Text("Restore…", color = P.Leaf)
-                }
+                }, modifier = Modifier.weight(1f), height = 48.dp)
+                ChunkyOutline("Restore…", onClick = { importer.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                    modifier = Modifier.weight(1f), height = 48.dp)
             }
             if (message != null) Text(message!!, color = P.Sun, fontSize = 13.sp)
         }
