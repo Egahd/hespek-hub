@@ -6,6 +6,12 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.LaunchedEffect
@@ -180,6 +186,7 @@ fun ChunkyButton(
     contentColor: Color = P.OnPrimary,
     height: Dp = 56.dp,
     enabled: Boolean = true,
+    icon: ImageVector? = null,
 ) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -201,17 +208,23 @@ fun ChunkyButton(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text, color = if (enabled) contentColor else P.Muted, fontSize = 17.sp,
-                fontWeight = FontWeight.Black, textAlign = TextAlign.Center, letterSpacing = 0.3.sp,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (icon != null) {
+                    Icon(icon, contentDescription = null, tint = if (enabled) contentColor else P.Muted, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    text, color = if (enabled) contentColor else P.Muted, fontSize = 17.sp,
+                    fontWeight = FontWeight.Black, textAlign = TextAlign.Center, letterSpacing = 0.3.sp,
+                )
+            }
         }
     }
 }
 
 /** Secondary chunky button: white with an ink outline. */
 @Composable
-fun ChunkyOutline(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, height: Dp = 52.dp) {
+fun ChunkyOutline(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, height: Dp = 52.dp, icon: ImageVector? = null) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val ledge = 4.dp
@@ -230,7 +243,13 @@ fun ChunkyOutline(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(text, color = P.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (icon != null) {
+                    Icon(icon, contentDescription = null, tint = P.Text, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(text, color = P.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            }
         }
     }
 }
@@ -254,10 +273,40 @@ fun Card(color: Color = P.Surface, content: @Composable ColumnScope.() -> Unit) 
     }
 }
 
-/** Coloured tile with a big emoji, for actions and stats. */
+/**
+ * A glossy rounded-square icon badge: gradient fill, soft top highlight, white icon.
+ * Used everywhere an emoji used to be, so every icon shares one style.
+ */
+@Composable
+fun IconBadge(
+    icon: ImageVector,
+    color: Color,
+    size: Dp = 44.dp,
+    tint: Color = Color.White,
+    shape: Shape = RoundedCornerShape(size * 0.32f),
+) {
+    Box(
+        Modifier
+            .size(size)
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(color.lighter(), color, color.darker(0.88f)))),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.align(Alignment.TopCenter).padding(top = size * 0.08f)
+                .size(width = size * 0.62f, height = size * 0.18f)
+                .clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.22f))
+        )
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.56f))
+    }
+}
+
+fun Color.lighter(f: Float = 0.25f) = Color(red + (1 - red) * f, green + (1 - green) * f, blue + (1 - blue) * f, alpha)
+
+/** Coloured tile with an icon, for actions and stats. */
 @Composable
 fun Tile(
-    emoji: String,
+    icon: ImageVector,
     title: String,
     sub: String,
     color: Color,
@@ -278,9 +327,9 @@ fun Tile(
                 .padding(14.dp),
         ) {
             Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.28f)),
+                Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(Color.White.copy(alpha = 0.22f)),
                 contentAlignment = Alignment.Center,
-            ) { Text(emoji, fontSize = 24.sp) }
+            ) { Icon(icon, contentDescription = null, tint = textColor, modifier = Modifier.size(28.dp)) }
             Spacer(Modifier.height(8.dp))
             Text(title, color = textColor, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
             Text(sub, color = textColor.copy(alpha = 0.9f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
@@ -288,14 +337,35 @@ fun Tile(
     }
 }
 
-/** Small rounded label like "🔥 6". */
+/** Small rounded label, optionally with a leading icon, like [fire 6]. */
 @Composable
-fun Chip(text: String, color: Color, textColor: Color = if (color == P.Yellow || color == P.Orange) P.Ink else P.Text) {
-    Text(
-        text,
-        color = textColor, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold,
-        modifier = Modifier.clip(RoundedCornerShape(50)).background(color).padding(horizontal = 12.dp, vertical = 6.dp),
-    )
+fun Chip(
+    text: String,
+    color: Color,
+    textColor: Color = if (color == P.Yellow || color == P.Orange) P.Ink else P.Text,
+    icon: ImageVector? = null,
+    iconTint: Color = textColor,
+) {
+    Row(
+        Modifier.clip(RoundedCornerShape(50)).background(color).padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(5.dp))
+        }
+        Text(text, color = textColor, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+    }
+}
+
+/** Card heading with a small icon badge. */
+@Composable
+fun IconTitle(icon: ImageVector, color: Color, title: String, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        IconBadge(icon, color, 34.dp)
+        Spacer(Modifier.width(10.dp))
+        Text(title, color = P.Text, fontSize = 19.sp, fontWeight = FontWeight.Black)
+    }
 }
 
 /** Thick rounded progress bar that fills smoothly, with a glossy highlight. */
@@ -346,6 +416,16 @@ fun CountUp(value: Int): String {
     return "$v"
 }
 
+/** Section heading with an icon badge. */
+@Composable
+fun SectionIcon(icon: ImageVector, color: Color, text: String) {
+    Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconBadge(icon, color, 32.dp)
+        Spacer(Modifier.width(10.dp))
+        Text(text, color = P.Text, fontSize = 21.sp, fontWeight = FontWeight.Black)
+    }
+}
+
 @Composable
 fun Section(text: String) = Text(
     text, color = P.Text, fontSize = 21.sp, fontWeight = FontWeight.Black,
@@ -356,7 +436,7 @@ fun Section(text: String) = Text(
 @Composable
 fun Science(text: String) {
     Row(Modifier.padding(top = 8.dp)) {
-        Text("🔬", fontSize = 13.sp)
+        Icon(Icons.Rounded.Science, contentDescription = null, tint = P.Muted, modifier = Modifier.size(15.dp))
         Spacer(Modifier.width(6.dp))
         Text(text, color = P.Muted, fontSize = 12.sp, lineHeight = 17.sp)
     }

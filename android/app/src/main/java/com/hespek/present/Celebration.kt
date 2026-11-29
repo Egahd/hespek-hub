@@ -38,6 +38,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -119,7 +122,12 @@ fun CelebrationOverlay(reward: Game.Reward, title: String, onDone: () -> Unit, a
         ) {
             Card {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(if (reward.leveledUp) "🎉" else if (reward.xp >= 10) "✨" else "💪", fontSize = 56.sp)
+                    IconBadge(
+                        if (reward.leveledUp) Icons.Rounded.Celebration else if (reward.xp >= 10) Icons.Rounded.AutoAwesome else Icons.Rounded.FitnessCenter,
+                        if (reward.leveledUp) P.Purple else if (reward.xp >= 10) P.Orange else P.Sky,
+                        72.dp,
+                    )
+                    Spacer(Modifier.height(10.dp))
                     Text(
                         if (reward.leveledUp) "LEVEL UP!" else title,
                         color = P.Text, fontSize = 26.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
@@ -142,11 +150,11 @@ fun CelebrationOverlay(reward: Game.Reward, title: String, onDone: () -> Unit, a
                     }
                     reward.quests.forEach {
                         Spacer(Modifier.height(10.dp))
-                        Chip("${it.emoji} Quest complete: ${it.title}  +${it.xp}", P.Yellow)
+                        Chip("Quest complete: ${it.title}  +${it.xp}", P.Yellow, icon = it.icon)
                     }
                     reward.badges.forEach {
                         Spacer(Modifier.height(10.dp))
-                        Chip("${it.emoji} New badge: ${it.title}", P.TintLavender)
+                        Chip("New badge: ${it.title}", P.TintLavender, icon = it.icon)
                     }
                     Spacer(Modifier.height(14.dp))
                     Text("Tap to continue", color = P.Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)

@@ -1,6 +1,29 @@
 package com.hespek.present
 
 import android.content.Context
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Casino
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.MilitaryTech
+import androidx.compose.material.icons.rounded.Park
+import androidx.compose.material.icons.rounded.SelfImprovement
+import androidx.compose.material.icons.rounded.Spa
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Surfing
+import androidx.compose.material.icons.rounded.Waves
+import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.ui.graphics.vector.ImageVector
 
 /**
  * The game layer: XP and levels, three daily quests, and badges.
@@ -131,17 +154,17 @@ object Game {
         sp(c).getInt(if (day == null) "act_${act.name}_total" else "act_${act.name}_$day", 0)
 
     // ── Daily quests: three per day, picked from a pool by date
-    data class Quest(val id: String, val emoji: String, val title: String, val acts: List<Act>, val target: Int, val xp: Int)
+    data class Quest(val id: String, val icon: ImageVector, val title: String, val acts: List<Act>, val target: Int, val xp: Int)
 
     private val pool = listOf(
-        Quest("back3", "🛑", "Turn back 3 times", listOf(Act.BACK, Act.PLAN, Act.FOCUS_HELD, Act.BEDTIME_HELD), 3, 30),
-        Quest("back5", "🏆", "Turn back 5 times", listOf(Act.BACK, Act.PLAN, Act.FOCUS_HELD, Act.BEDTIME_HELD), 5, 50),
-        Quest("surf1", "🌊", "Surf one urge", listOf(Act.SURF), 1, 25),
-        Quest("ground1", "🖐️", "Do a 5-4-3-2-1 grounding", listOf(Act.GROUND), 1, 20),
-        Quest("plan1", "📝", "Follow one of your plans", listOf(Act.PLAN), 1, 25),
-        Quest("realq", "🎲", "Do a real-world quest", listOf(Act.QUEST), 1, 20),
-        Quest("makeplan", "✍️", "Write an if-then plan", listOf(Act.PLAN_MADE), 1, 20),
-        Quest("mix", "✨", "Earn XP 4 different times", Act.entries, 4, 40),
+        Quest("back3", Icons.Rounded.Block, "Turn back 3 times", listOf(Act.BACK, Act.PLAN, Act.FOCUS_HELD, Act.BEDTIME_HELD), 3, 30),
+        Quest("back5", Icons.Rounded.EmojiEvents, "Turn back 5 times", listOf(Act.BACK, Act.PLAN, Act.FOCUS_HELD, Act.BEDTIME_HELD), 5, 50),
+        Quest("surf1", Icons.Rounded.Waves, "Surf one urge", listOf(Act.SURF), 1, 25),
+        Quest("ground1", Icons.Rounded.SelfImprovement, "Do a 5-4-3-2-1 grounding", listOf(Act.GROUND), 1, 20),
+        Quest("plan1", Icons.Rounded.Checklist, "Follow one of your plans", listOf(Act.PLAN), 1, 25),
+        Quest("realq", Icons.Rounded.Casino, "Do a real-world quest", listOf(Act.QUEST), 1, 20),
+        Quest("makeplan", Icons.Rounded.EditNote, "Write an if-then plan", listOf(Act.PLAN_MADE), 1, 20),
+        Quest("mix", Icons.Rounded.AutoAwesome, "Earn XP 4 different times", Act.entries, 4, 40),
     )
 
     fun todaysQuests(): List<Quest> {
@@ -157,23 +180,23 @@ object Game {
     fun questDone(c: Context, q: Quest) = sp(c).getBoolean("qdone_${q.id}_${Prefs.today()}", false)
 
     // ── Badges
-    data class Badge(val id: String, val emoji: String, val title: String, val how: String)
+    data class Badge(val id: String, val icon: ImageVector, val title: String, val how: String)
 
     val BADGES = listOf(
-        Badge("first", "🌱", "First step", "Turn back once"),
-        Badge("ten", "🔟", "Ten no-thanks", "Turn back 10 times"),
-        Badge("hundred", "💯", "Century", "Turn back 100 times"),
-        Badge("streak3", "🔥", "On a roll", "3-day streak"),
-        Badge("streak7", "🗓️", "Full week", "7-day streak"),
-        Badge("streak30", "👑", "Month of presence", "30-day streak"),
-        Badge("surfer", "🏄", "Surfer", "Surf 5 urges"),
-        Badge("planner", "🧭", "Planner", "Write 3 if-then plans"),
-        Badge("grounded", "🌳", "Rooted", "Ground yourself 5 times"),
-        Badge("questor", "🗺️", "Adventurer", "Complete 10 daily quests"),
-        Badge("diet", "🥗", "Clean diet", "Finish the phone-diet checklist"),
-        Badge("level5", "⭐", "Level 5", "Reach level 5"),
-        Badge("level10", "🌟", "Level 10", "Reach level 10"),
-        Badge("night", "🌙", "Sleep champion", "Choose sleep 5 times"),
+        Badge("first", Icons.Rounded.Spa, "First step", "Turn back once"),
+        Badge("ten", Icons.Rounded.Bolt, "Ten no-thanks", "Turn back 10 times"),
+        Badge("hundred", Icons.Rounded.WorkspacePremium, "Century", "Turn back 100 times"),
+        Badge("streak3", Icons.Rounded.LocalFireDepartment, "On a roll", "3-day streak"),
+        Badge("streak7", Icons.Rounded.CalendarMonth, "Full week", "7-day streak"),
+        Badge("streak30", Icons.Rounded.MilitaryTech, "Month of presence", "30-day streak"),
+        Badge("surfer", Icons.Rounded.Surfing, "Surfer", "Surf 5 urges"),
+        Badge("planner", Icons.Rounded.Explore, "Planner", "Write 3 if-then plans"),
+        Badge("grounded", Icons.Rounded.Park, "Rooted", "Ground yourself 5 times"),
+        Badge("questor", Icons.Rounded.Map, "Adventurer", "Complete 10 daily quests"),
+        Badge("diet", Icons.Rounded.Contrast, "Clean diet", "Finish the phone-diet checklist"),
+        Badge("level5", Icons.Rounded.Star, "Level 5", "Reach level 5"),
+        Badge("level10", Icons.Rounded.AutoAwesome, "Level 10", "Reach level 10"),
+        Badge("night", Icons.Rounded.Bedtime, "Sleep champion", "Choose sleep 5 times"),
     )
 
     private fun earned(c: Context, id: String): Boolean {

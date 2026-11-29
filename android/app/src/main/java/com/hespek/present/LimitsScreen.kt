@@ -19,6 +19,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -64,11 +67,11 @@ fun LimitsScreen(onBack: () -> Unit) {
             .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
         TextButton(onClick = onBack) { Text("← Back", color = P.Leaf) }
-        Text("🎯 Goal & limits", color = P.Text, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+        Text("Goal & limits", color = P.Text, fontSize = 28.sp, fontWeight = FontWeight.Black)
         Spacer(Modifier.height(16.dp))
 
         // ── Daily goal
-        Section("Daily phone goal")
+        SectionIcon(Icons.Rounded.Flag, P.Sky, "Daily phone goal")
         Card {
             Text(
                 "Total minutes a day in your guarded apps. Home shows your progress; once you're over, every pause gets 5 seconds longer.",
@@ -94,7 +97,7 @@ fun LimitsScreen(onBack: () -> Unit) {
         Spacer(Modifier.height(20.dp))
 
         // ── Bedtime
-        Section("🌙 Bedtime wind-down")
+        SectionIcon(Icons.Rounded.Bedtime, P.Purple, "Bedtime wind-down")
         Card {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -117,7 +120,7 @@ fun LimitsScreen(onBack: () -> Unit) {
         Spacer(Modifier.height(20.dp))
 
         // ── Focus hours
-        Section("🧠 Focus hours")
+        SectionIcon(Icons.Rounded.CenterFocusStrong, P.Sky, "Focus hours")
         Card {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -156,7 +159,7 @@ fun LimitsScreen(onBack: () -> Unit) {
 
         // ── Daily allowance
         Spacer(Modifier.height(20.dp))
-        Section("⏳ Per-app allowance")
+        SectionIcon(Icons.Rounded.HourglassBottom, P.Orange, "Per-app allowance")
         Card {
             Text(
                 "Tap an app to set how many minutes a day it gets. When it's used up, the pause tells you — " +

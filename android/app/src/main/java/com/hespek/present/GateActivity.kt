@@ -27,6 +27,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -82,8 +85,8 @@ class GateActivity : ComponentActivity() {
         val used = Allowance.usedMinutes(this, pkg)
         val goal = Prefs.dailyGoal(this)
         val notes = listOfNotNull(
-            if (limit > 0 && used != null) "⏳ $used of $limit min of $label today" else null,
-            if (overGoal) "🎯 You're past today's $goal-minute phone goal" else null,
+            if (limit > 0 && used != null) "$used of $limit min of $label today" else null,
+            if (overGoal) "You're past today's $goal-minute phone goal" else null,
         )
         val plan = Prefs.planFor(this, pkg)?.let { planText(this, it) }
 
@@ -240,7 +243,7 @@ private fun GateScreen(
         ) {
             // Header chips
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("🌱 Present", P.Surface)
+                Chip("Present", P.Surface, icon = Icons.Rounded.Spa, iconTint = P.Leaf)
                 if (mode == GateActivity.MODE_NORMAL) {
                     Chip("#$attempts in 24h", if (attempts >= 5) P.Orange else P.SurfaceHi)
                 }
@@ -297,9 +300,9 @@ private fun GateScreen(
                             Spacer(Modifier.height(20.dp))
                             PlanCard(plan, onFollow = { life(Game.Act.PLAN) })
                             Spacer(Modifier.height(16.dp))
-                            ChunkyButton("I don't want to open $label", onClick = { life(held) })
+                            ChunkyButton("I don't want to open $label", onClick = { life(held) }, icon = Icons.Rounded.Block)
                             Spacer(Modifier.height(10.dp))
-                            ChunkyOutline("🌊 Surf the urge (60 s)", onClick = { step = Step.URGE })
+                            ChunkyOutline("Surf the urge (60 s)", onClick = { step = Step.URGE }, icon = Icons.Rounded.Waves)
                             TextButton(onClick = stepAfterContinue) {
                                 Text("Continue to $label", color = P.Muted, fontSize = 15.sp)
                             }
@@ -310,10 +313,10 @@ private fun GateScreen(
                             Spacer(Modifier.height(16.dp))
                             PlanCard(plan, onFollow = { life(Game.Act.PLAN) })
                             Spacer(Modifier.height(8.dp))
-                            ChoiceTile("🎯", "Something specific", P.Sky) { step = Step.TIME }
-                            ChoiceTile("🥱", "Bored / pure habit", P.Yellow, P.Ink) { step = Step.QUEST }
-                            ChoiceTile("🙈", "Avoiding something", P.Purple) { step = Step.AVOID }
-                            ChoiceTile("🌊", "It's a strong urge", P.Primary) { step = Step.URGE }
+                            ChoiceTile(Icons.Rounded.TrackChanges, "Something specific", P.Sky) { step = Step.TIME }
+                            ChoiceTile(Icons.Rounded.SentimentNeutral, "Bored / pure habit", P.Yellow, P.Ink) { step = Step.QUEST }
+                            ChoiceTile(Icons.Rounded.VisibilityOff, "Avoiding something", P.Purple) { step = Step.AVOID }
+                            ChoiceTile(Icons.Rounded.Waves, "It's a strong urge", P.Primary) { step = Step.URGE }
                         }
 
                         Step.URGE -> UrgeSurf(
@@ -327,20 +330,20 @@ private fun GateScreen(
                         )
 
                         Step.QUEST -> {
-                            Chip("TRY THIS INSTEAD", P.Yellow)
+                            Chip("TRY THIS INSTEAD", P.Yellow, icon = Icons.Rounded.Casino)
                             Spacer(Modifier.height(14.dp))
                             Title(Content.quests[questIdx])
                             Spacer(Modifier.height(28.dp))
-                            ChunkyButton("I'll do it 🌱", onClick = { life(Game.Act.QUEST) })
+                            ChunkyButton("I'll do it", onClick = { life(Game.Act.QUEST) }, icon = Icons.Rounded.Spa)
                             Spacer(Modifier.height(10.dp))
-                            ChunkyOutline("Give me another 🎲", onClick = {
+                            ChunkyOutline("Give me another", icon = Icons.Rounded.Casino, onClick = {
                                 questIdx = (questIdx + 1 + (0 until Content.quests.size - 1).random()) % Content.quests.size
                             })
                             TextButton(onClick = { step = Step.TIME }) { Text("I still want in", color = P.Muted) }
                         }
 
                         Step.AVOID -> {
-                            Chip("THAT'S HONEST 💜", P.TintLavender)
+                            Chip("THAT'S HONEST", P.TintLavender, icon = Icons.Rounded.Favorite, iconTint = P.Purple)
                             Spacer(Modifier.height(14.dp))
                             Content.avoiding.forEach {
                                 Text(
@@ -349,7 +352,7 @@ private fun GateScreen(
                                 )
                             }
                             Spacer(Modifier.height(28.dp))
-                            ChunkyButton("I'll face it 💪", onClick = { life(held) }, color = P.Purple)
+                            ChunkyButton("I'll face it", onClick = { life(held) }, color = P.Purple, icon = Icons.Rounded.FitnessCenter)
                             TextButton(onClick = { step = Step.TIME }) { Text("Not now, let me in", color = P.Muted) }
                         }
 
@@ -368,7 +371,8 @@ private fun GateScreen(
                         }
 
                         Step.TIME_UP -> {
-                            Text("⏰", fontSize = 64.sp)
+                            IconBadge(Icons.Rounded.Alarm, P.Orange, 84.dp)
+                            Spacer(Modifier.height(16.dp))
                             Title("Did you get what you came for?")
                             Spacer(Modifier.height(28.dp))
                             ChunkyButton("Yes, I'm done", onClick = { life(held) })
@@ -376,7 +380,8 @@ private fun GateScreen(
                         }
 
                         Step.FOCUS -> {
-                            Text("🎯", fontSize = 64.sp)
+                            IconBadge(Icons.Rounded.CenterFocusStrong, P.Sky, 84.dp)
+                            Spacer(Modifier.height(16.dp))
                             Title("Focus hours until ${"%02d".format(focusEnd)}:00")
                             Spacer(Modifier.height(8.dp))
                             Text("You set this up for a reason. $label will still be there later.", color = P.Muted, fontSize = 15.sp, textAlign = TextAlign.Center)
@@ -389,7 +394,8 @@ private fun GateScreen(
                         }
 
                         Step.ALLOWANCE -> {
-                            Text("⏳", fontSize = 64.sp)
+                            IconBadge(Icons.Rounded.HourglassBottom, P.Yellow, 84.dp, tint = P.Ink)
+                            Spacer(Modifier.height(16.dp))
                             Title("That's your $label time for today")
                             Spacer(Modifier.height(8.dp))
                             Text(
@@ -402,7 +408,8 @@ private fun GateScreen(
                         }
 
                         Step.BEDTIME -> {
-                            Text("🌙", fontSize = 64.sp)
+                            IconBadge(Icons.Rounded.Bedtime, P.Purple, 84.dp)
+                            Spacer(Modifier.height(16.dp))
                             Title("It's wind-down time")
                             Spacer(Modifier.height(8.dp))
                             Text(
@@ -410,7 +417,7 @@ private fun GateScreen(
                                 color = P.Muted, fontSize = 15.sp, textAlign = TextAlign.Center,
                             )
                             Spacer(Modifier.height(28.dp))
-                            ChunkyButton("Put the phone down 😴", onClick = { life(held) }, color = P.Purple)
+                            ChunkyButton("Put the phone down", onClick = { life(held) }, color = P.Purple, icon = Icons.Rounded.Bedtime)
                             TextButton(onClick = { onAllow(5) }) { Text("5 minutes, then sleep", color = P.Muted) }
                         }
                     }
@@ -425,17 +432,18 @@ private fun GateScreen(
 private fun PlanCard(plan: String?, onFollow: () -> Unit) {
     if (plan == null) return
     Card(color = P.SurfaceHi) {
-        Text("📝 YOUR PLAN", color = P.Sun, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+        Chip("YOUR PLAN", P.Orange, icon = Icons.Rounded.EditNote)
+        Spacer(Modifier.height(4.dp))
         Spacer(Modifier.height(4.dp))
         Text(plan, color = P.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold, lineHeight = 23.sp)
         Spacer(Modifier.height(10.dp))
-        ChunkyButton("Follow my plan ✓", onClick = onFollow, color = P.Orange, contentColor = P.Ink, height = 48.dp)
+        ChunkyButton("Follow my plan", onClick = onFollow, color = P.Orange, contentColor = P.Ink, height = 48.dp, icon = Icons.Rounded.Check)
     }
 }
 
 @Composable
-private fun ChoiceTile(emoji: String, text: String, color: Color, textColor: Color = P.OnPrimary, onClick: () -> Unit) {
-    ChunkyButton("$emoji  $text", onClick = onClick, color = color, contentColor = textColor, modifier = Modifier.padding(vertical = 5.dp))
+private fun ChoiceTile(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, color: Color, textColor: Color = P.OnPrimary, onClick: () -> Unit) {
+    ChunkyButton(text, onClick = onClick, color = color, contentColor = textColor, modifier = Modifier.padding(vertical = 5.dp), icon = icon)
 }
 
 /** A button that has to be held down for [seconds]: friction for overriding focus hours. */

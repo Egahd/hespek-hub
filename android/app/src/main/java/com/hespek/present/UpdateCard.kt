@@ -12,6 +12,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -66,7 +69,7 @@ fun UpdateCard(inSettings: Boolean) {
     Card(color = if (found != null) P.TintLavender else P.Surface) {
         if (found != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("🎁", fontSize = 30.sp)
+                IconBadge(Icons.Rounded.SystemUpdate, P.Purple, 46.dp)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text("New version ready", color = P.Text, fontSize = 18.sp, fontWeight = FontWeight.Black)
@@ -87,10 +90,11 @@ fun UpdateCard(inSettings: Boolean) {
                     color = P.Text, fontSize = 13.sp, lineHeight = 18.sp,
                 )
                 Spacer(Modifier.height(10.dp))
-                ChunkyButton("Download in browser ⬇️", onClick = { c.startActivity(Updater.browserIntent()) }, color = P.Purple)
+                ChunkyButton("Download in browser", onClick = { c.startActivity(Updater.browserIntent()) }, color = P.Purple, icon = Icons.Rounded.OpenInBrowser)
             } else {
                 ChunkyButton(
-                    "Update now ⬇️",
+                    "Update now",
+                    icon = Icons.Rounded.Download,
                     onClick = {
                         if (!Updater.canInstall(c)) {
                             status = "Allow \"Install unknown apps\" for Present, then come back and tap Update again."

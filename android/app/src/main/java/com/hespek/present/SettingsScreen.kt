@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.rememberScrollState
@@ -22,6 +24,9 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -78,14 +83,18 @@ internal fun SettingsScreen(go: (Screen) -> Unit) {
         Text("Settings", color = P.Text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Tile("📱", "Guarded apps", "What gets paused", P.Sky, Modifier.weight(1f)) { go(Screen.APPS) }
-            Tile("🎯", "Limits", "Goal, focus, bedtime", P.Yellow, Modifier.weight(1f), textColor = P.Ink) { go(Screen.LIMITS) }
+            Tile(Icons.Rounded.Apps, "Guarded apps", "What gets paused", P.Sky, Modifier.weight(1f)) { go(Screen.APPS) }
+            Tile(Icons.Rounded.Timer, "Limits", "Goal, focus, bedtime", P.Yellow, Modifier.weight(1f), textColor = P.Ink) { go(Screen.LIMITS) }
         }
         Spacer(Modifier.height(20.dp))
         Section("Appearance")
         Card {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                listOf(Triple("system", "📱", "System"), Triple("light", "☀️", "Light"), Triple("dark", "🌙", "Dark")).forEach { (key, emoji, label) ->
+                listOf(
+                    Triple("system", Icons.Rounded.BrightnessAuto, "System"),
+                    Triple("light", Icons.Rounded.LightMode, "Light"),
+                    Triple("dark", Icons.Rounded.DarkMode, "Dark"),
+                ).forEach { (key, icon, label) ->
                     val on = theme == key
                     Column(
                         Modifier.weight(1f)
@@ -99,7 +108,7 @@ internal fun SettingsScreen(go: (Screen) -> Unit) {
                             .padding(vertical = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Text(emoji, fontSize = 22.sp)
+                        Icon(icon, contentDescription = null, tint = if (on) P.OnPrimary else P.Text, modifier = Modifier.size(26.dp))
                         Text(label, color = if (on) P.OnPrimary else P.Text, fontSize = 14.sp, fontWeight = FontWeight.Black)
                     }
                 }
@@ -178,7 +187,7 @@ internal fun SettingsScreen(go: (Screen) -> Unit) {
             )
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ChunkyButton("💾 Back up", onClick = {
+                ChunkyButton("Back up", icon = Icons.Rounded.Backup, onClick = {
                     val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
                     exporter.launch("present-backup-$day.json")
                 }, modifier = Modifier.weight(1f), height = 48.dp)
@@ -202,7 +211,14 @@ private fun StyleOption(title: String, body: String, selected: Boolean, onClick:
             .clickable(onClick = onClick)
             .padding(16.dp),
     ) {
-        Text((if (selected) "✅ " else "⚪ ") + title, color = P.Text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, contentDescription = null,
+                tint = if (selected) P.Leaf else P.Muted, modifier = Modifier.size(24.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(title, color = P.Text, fontSize = 18.sp, fontWeight = FontWeight.Black)
+        }
         Spacer(Modifier.height(4.dp))
         Text(body, color = P.Muted, fontSize = 13.sp, lineHeight = 18.sp)
     }

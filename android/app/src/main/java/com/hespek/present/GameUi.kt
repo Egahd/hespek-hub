@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -65,7 +68,7 @@ fun DailyQuests(refresh: Int) {
     val quests = remember(refresh) { Game.todaysQuests() }
     Card {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("⚔️ Daily quests", color = P.Text, fontSize = 19.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+            IconTitle(Icons.Rounded.SportsScore, P.Orange, "Daily quests", Modifier.weight(1f))
             Chip("${quests.count { Game.questDone(c, it) }}/3", P.Yellow)
         }
         Text("New ones every morning.", color = P.Muted, fontSize = 12.sp)
@@ -80,10 +83,7 @@ fun DailyQuests(refresh: Int) {
                     .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(if (done) P.Yellow else P.SurfaceHi),
-                    contentAlignment = Alignment.Center,
-                ) { Text(if (done) "✓" else q.emoji, fontSize = 20.sp, fontWeight = FontWeight.Black, color = P.Ink) }
+                IconBadge(if (done) Icons.Rounded.Check else q.icon, if (done) P.Orange else P.LeafDeep, 42.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -109,7 +109,7 @@ fun BadgeStrip(refresh: Int, onSeeAll: () -> Unit) {
     val got = remember(refresh) { Game.BADGES.filter { Game.unlocked(c, it.id) } }
     Card {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("🏅 Badges", color = P.Text, fontSize = 19.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+            IconTitle(Icons.Rounded.WorkspacePremium, P.Yellow, "Badges", Modifier.weight(1f))
             TextButton(onClick = onSeeAll) { Text("${got.size}/${Game.BADGES.size} · See all →", color = P.Leaf, fontWeight = FontWeight.ExtraBold) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -121,15 +121,24 @@ fun BadgeStrip(refresh: Int, onSeeAll: () -> Unit) {
 
 @Composable
 private fun BadgeCoin(b: Game.Badge, on: Boolean, size: Int) {
+    // Unlocked: a gold medal with the badge's icon. Locked: a quiet grey coin with a lock.
     Box(
         Modifier
             .size(size.dp)
             .clip(RoundedCornerShape(50))
-            .background(if (on) P.Yellow else P.SurfaceHi)
-            .border(3.dp, if (on) P.Yellow.darker(0.85f) else P.Line, RoundedCornerShape(50))
-            .alpha(if (on) 1f else 0.45f),
+            .background(if (on) P.Yellow.darker(0.85f) else P.Line)
+            .padding(3.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(if (on) b.emoji else "🔒", fontSize = (size * 0.45f).sp) }
+    ) {
+        if (on) {
+            IconBadge(b.icon, P.Yellow, (size - 6).dp, tint = P.Ink, shape = RoundedCornerShape(50))
+        } else {
+            Box(
+                Modifier.fillMaxSize().clip(RoundedCornerShape(50)).background(P.SurfaceHi),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Rounded.Lock, contentDescription = "Locked", tint = P.Muted, modifier = Modifier.size((size * 0.4f).dp)) }
+        }
+    }
 }
 
 @Composable
@@ -139,7 +148,7 @@ fun BadgesScreen(onBack: () -> Unit) {
         Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp),
     ) {
         TextButton(onClick = onBack) { Text("← Back", color = P.Leaf, fontWeight = FontWeight.Bold) }
-        Text("🏅 Badges", color = P.Text, fontSize = 30.sp, fontWeight = FontWeight.Black)
+        Text("Badges", color = P.Text, fontSize = 30.sp, fontWeight = FontWeight.Black)
         Text("Collect them by choosing real life.", color = P.Muted, fontSize = 14.sp)
         Spacer(Modifier.height(16.dp))
         Game.BADGES.chunked(3).forEachIndexed { row, items ->

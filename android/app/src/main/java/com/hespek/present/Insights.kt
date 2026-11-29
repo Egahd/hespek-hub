@@ -20,6 +20,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -119,7 +122,7 @@ fun Insights(onBack: (() -> Unit)? = null) {
         if (backPct == null) {
             Card(color = P.TintSky) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("🔭", fontSize = 44.sp)
+                    IconBadge(Icons.Rounded.QueryStats, P.Sky, 56.dp)
                     Spacer(Modifier.width(14.dp))
                     Column {
                         Text("Nothing to show yet", color = P.Text, fontSize = 20.sp, fontWeight = FontWeight.Black)
