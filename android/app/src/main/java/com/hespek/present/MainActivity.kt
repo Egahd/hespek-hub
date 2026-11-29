@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity() {
         AppTheme.apply(this)
         Weekly.schedule(this)
         Bedtime.schedule(this)
+        Watchdog.schedule(this)
         val start = if (intent.getStringExtra(EXTRA_SCREEN) == "insights") Screen.INSIGHTS else Screen.HOME
         setContent {
             PresentTheme {
@@ -295,8 +296,8 @@ private fun Home(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Un
                 Spacer(Modifier.height(8.dp))
                 FatBar(frac, if (frac < 0.75f) P.LeafDeep else if (frac < 1f) P.Orange else P.Sun)
                 Text(
-                    if (frac < 1f) "$usedToday of $goal min in feed apps · ${goal - usedToday} min left"
-                    else "$usedToday of $goal min · over your goal; pauses get longer",
+                    if (frac < 1f) "$usedToday of $goal min in feed apps · ${goal - usedToday} min left. Stay under it to keep your 🔥 streak."
+                    else "$usedToday of $goal min · over your goal, so today won't count for your streak",
                     color = if (frac < 1f) P.Muted else P.Sun, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(top = 6.dp),
                 )

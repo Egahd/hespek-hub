@@ -110,7 +110,7 @@ fun CelebrationOverlay(reward: Game.Reward, title: String, onDone: () -> Unit, a
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDone),
         contentAlignment = Alignment.Center,
     ) {
-        Confetti(Modifier.fillMaxSize())
+        if (reward.xp >= 10 || reward.leveledUp) Confetti(Modifier.fillMaxSize())
         Column(
             Modifier
                 .padding(28.dp)
@@ -119,7 +119,7 @@ fun CelebrationOverlay(reward: Game.Reward, title: String, onDone: () -> Unit, a
         ) {
             Card {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(if (reward.leveledUp) "🎉" else "✨", fontSize = 56.sp)
+                    Text(if (reward.leveledUp) "🎉" else if (reward.xp >= 10) "✨" else "💪", fontSize = 56.sp)
                     Text(
                         if (reward.leveledUp) "LEVEL UP!" else title,
                         color = P.Text, fontSize = 26.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
@@ -128,6 +128,9 @@ fun CelebrationOverlay(reward: Game.Reward, title: String, onDone: () -> Unit, a
                         "+${count.value.toInt()} XP",
                         color = P.Leaf, fontSize = 48.sp, fontWeight = FontWeight.Black,
                     )
+                    reward.note?.let {
+                        Text(it, color = P.Muted, fontSize = 13.sp, textAlign = TextAlign.Center, lineHeight = 18.sp)
+                    }
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         LevelBadge(levelNow, 44)

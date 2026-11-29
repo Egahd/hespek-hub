@@ -124,7 +124,7 @@ class GateActivity : ComponentActivity() {
     /** Counts a healthy choice and awards XP; the screen then celebrates before going home. */
     private fun record(act: Game.Act): Game.Reward {
         Prefs.choseLife(this, pkg)
-        return Game.award(this, act)
+        return Game.award(this, act, pkg)
     }
 
     private fun goHome() {

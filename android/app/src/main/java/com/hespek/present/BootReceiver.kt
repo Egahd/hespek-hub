@@ -9,6 +9,7 @@ class BootReceiver : BroadcastReceiver() {
         try {
             Weekly.schedule(context)
             Bedtime.schedule(context)
+            Watchdog.schedule(context)
             PresenceWidget.refresh(context)
         } catch (_: Exception) {
         }

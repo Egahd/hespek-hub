@@ -60,10 +60,18 @@ class GuardService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    private var lastBeat = 0L
+
     private fun check() {
         if (!Prefs.isEnabled(this)) {
             stopSelf()
             return
+        }
+        val now0 = System.currentTimeMillis()
+        if (now0 - lastBeat > 20_000) {
+            lastBeat = now0
+            Watchdog.beat(this)
+            Streak.markActive(this)
         }
         if (!power.isInteractive) return
         Updater.maybeCheckInBackground(this)

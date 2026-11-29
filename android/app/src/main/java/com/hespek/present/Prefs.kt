@@ -85,6 +85,7 @@ object Prefs {
         val kept = events(c).filter { it.time >= cutoff }
             .joinToString("\n") { "${it.time},${it.pkg},${it.kind}" }
         val line = "$now,$pkg,$kind"
+        if (kind == OPENED) inc(c, "opened_${today()}")
         sp(c).edit().putString("log", if (kept.isEmpty()) line else "$kept\n$line").apply()
     }
 
@@ -255,16 +256,6 @@ object Prefs {
         ed.commit()
     }
 
-    /** Consecutive days (ending today or yesterday) where you stepped away at least once. */
-    fun streak(c: Context): Int {
-        val fmt = SimpleDateFormat("yyyyMMdd", Locale.US)
-        val cal = java.util.Calendar.getInstance()
-        if (get(c, kBack(fmt.format(cal.time))) == 0) cal.add(java.util.Calendar.DAY_OF_YEAR, -1)
-        var n = 0
-        while (get(c, kBack(fmt.format(cal.time))) > 0 && n < 3650) {
-            n++
-            cal.add(java.util.Calendar.DAY_OF_YEAR, -1)
-        }
-        return n
-    }
+    /** Consecutive "present days" (see [Streak]). */
+    fun streak(c: Context): Int = Streak.current(c)
 }

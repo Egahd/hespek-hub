@@ -21,6 +21,7 @@ object Game {
 
     data class Reward(
         val xp: Int,
+        val note: String?,
         val totalXp: Int,
         val levelBefore: Int,
         val levelAfter: Int,
@@ -58,17 +59,58 @@ object Game {
     )
     fun title(level: Int) = TITLES[(level - 1).coerceIn(0, TITLES.lastIndex)]
 
-    /** Records the act, adds XP, advances quests and unlocks badges. */
+    // ── Anti-farming rules: XP should reward real resistance, not opening an app on purpose.
+    private val TURN_BACKS = setOf(Act.BACK, Act.PLAN, Act.FOCUS_HELD, Act.BEDTIME_HELD)
+    private const val SAME_APP_COOLDOWN_MS = 10 * 60_000L   // repeat turn-backs on one app
+    private const val TURN_BACK_XP_PER_HOUR = 60            // hourly cap for turn-back XP
+    private const val REPEAT_XP = 2                         // small thanks for a quick repeat
+    private const val TOOL_FULL_PER_DAY = 3                 // surf/ground/quest/plan: full XP 3×/day
+
+    /** XP for this act after the anti-farming rules, whether it counts for quests, and why. */
+    private fun rules(c: Context, act: Act, pkg: String?): Triple<Int, Boolean, String?> {
+        val now = System.currentTimeMillis()
+        val p = sp(c)
+        if (act in TURN_BACKS) {
+            val key = "last_tb_${pkg ?: "any"}"
+            val last = p.getLong(key, 0L)
+            p.edit().putLong(key, now).apply()
+            // Hourly budget
+            val hour = now / 3_600_000L
+            val used = if (p.getLong("tb_hour", -1L) == hour) p.getInt("tb_hour_xp", 0) else 0
+            if (now - last < SAME_APP_COOLDOWN_MS) {
+                val xp = REPEAT_XP.coerceAtMost(TURN_BACK_XP_PER_HOUR - used).coerceAtLeast(0)
+                p.edit().putLong("tb_hour", hour).putInt("tb_hour_xp", used + xp).apply()
+                return Triple(xp, false, "Quick repeat on the same app: small XP. The habit is tugging; you held.")
+            }
+            if (used >= TURN_BACK_XP_PER_HOUR) {
+                return Triple(0, false, "Hourly XP limit reached. Still a win, it just doesn't score more right now.")
+            }
+            val xp = act.xp.coerceAtMost(TURN_BACK_XP_PER_HOUR - used)
+            p.edit().putLong("tb_hour", hour).putInt("tb_hour_xp", used + xp).apply()
+            return Triple(xp, true, null)
+        }
+        val n = p.getInt("act_${act.name}_${Prefs.today()}", 0)   // before this one
+        return if (n < TOOL_FULL_PER_DAY) Triple(act.xp, true, null)
+        else Triple(0, true, "You've had today's XP for this; doing it again is still good for you.")
+    }
+
+    /**
+     * Records the act, adds XP (after anti-farming rules), advances quests and unlocks badges.
+     * [pkg] is the app you turned back from, if any.
+     */
     @Synchronized
-    fun award(c: Context, act: Act): Reward {
+    fun award(c: Context, act: Act, pkg: String? = null): Reward {
         val before = xp(c)
         val day = Prefs.today()
-        val ed = sp(c).edit()
-        ed.putInt("act_${act.name}_$day", sp(c).getInt("act_${act.name}_$day", 0) + 1)
-        ed.putInt("act_${act.name}_total", sp(c).getInt("act_${act.name}_total", 0) + 1)
-        ed.commit()
+        val (base, counts, note) = rules(c, act, pkg)
+        if (counts) {
+            val ed = sp(c).edit()
+            ed.putInt("act_${act.name}_$day", sp(c).getInt("act_${act.name}_$day", 0) + 1)
+            ed.putInt("act_${act.name}_total", sp(c).getInt("act_${act.name}_total", 0) + 1)
+            ed.commit()
+        }
 
-        var gained = act.xp
+        var gained = base
         val doneQuests = mutableListOf<Quest>()
         for (q in todaysQuests()) {
             val key = "qdone_${q.id}_$day"
@@ -82,7 +124,7 @@ object Game {
         sp(c).edit().putInt("xp", after).commit()
         val badges = checkBadges(c)
         PresenceWidget.refresh(c)
-        return Reward(gained, after, levelFor(before), levelFor(after), doneQuests, badges)
+        return Reward(gained, note, after, levelFor(before), levelFor(after), doneQuests, badges)
     }
 
     fun count(c: Context, act: Act, day: String? = Prefs.today()) =
