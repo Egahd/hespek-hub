@@ -39,6 +39,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -99,7 +100,7 @@ class MainActivity : ComponentActivity() {
 /** The four tabs, plus sub-screens that open on top of a tab. */
 internal enum class Screen(val tab: Screen? = null) {
     HOME, INSIGHTS, TOOLS, SETTINGS,
-    APPS(SETTINGS), LIMITS(SETTINGS), GROUND(TOOLS), URGE(TOOLS), PLANS(TOOLS), GUIDE(TOOLS);
+    APPS(SETTINGS), LIMITS(SETTINGS), GROUND(TOOLS), URGE(TOOLS), PLANS(TOOLS), GUIDE(TOOLS), BADGES(HOME);
 
     val isTab get() = tab == null
     val parent get() = tab ?: HOME
@@ -111,7 +112,12 @@ private fun App(start: Screen, refresh: Int, onChanged: () -> Unit, askNotificat
     val go: (Screen) -> Unit = { screen = it; onChanged() }
     BackHandler(enabled = screen != Screen.HOME) { go(if (screen.isTab) Screen.HOME else screen.parent) }
     val back = { go(screen.parent) }
+    var reward by remember { mutableStateOf<Game.Reward?>(null) }
+    var rewardTitle by remember { mutableStateOf("") }
+    val celebrate: (Game.Reward, String) -> Unit = { r, t -> rewardTitle = t; reward = r }
 
+    CompositionLocalProvider(LocalCelebrate provides celebrate) {
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
             when (screen) {
@@ -125,9 +131,13 @@ private fun App(start: Screen, refresh: Int, onChanged: () -> Unit, askNotificat
                 Screen.URGE -> UrgeSurfScreen(onBack = back)
                 Screen.PLANS -> PlansScreen(onBack = back)
                 Screen.GUIDE -> GuideScreen(onBack = back)
+                Screen.BADGES -> BadgesScreen(onBack = back)
             }
         }
         if (screen.isTab) BottomBar(screen, go)
+    }
+    reward?.let { CelebrationOverlay(it, rewardTitle, onDone = { reward = null; onChanged() }) }
+    }
     }
 }
 
@@ -203,7 +213,7 @@ private fun Home(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Un
         // Header: streak + level chips
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("🔥 $streak", if (streak > 0) P.Orange else P.SurfaceHi)
-            Chip("🌱 Lv ${stage + 1}", P.Yellow)
+            Chip("⭐ Lv ${Game.level(c)}", P.Yellow)
             Spacer(Modifier.weight(1f))
             Chip(if (enabled && ready) "🛡️ On" else "🛡️ Off", if (enabled && ready) P.LeafDeep else P.SurfaceHi,
                 if (enabled && ready) P.OnPrimary else P.Text)
@@ -214,12 +224,17 @@ private fun Home(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Un
 
         UpdateCard(inSettings = false)
         Spacer(Modifier.height(4.dp))
+        Box(Modifier.enter(0)) { LevelCard(refresh) }
+        Spacer(Modifier.height(12.dp))
+        Box(Modifier.enter(1)) { DailyQuests(refresh) }
+        Spacer(Modifier.height(12.dp))
 
-        // Plant hero with level progress
+        // Plant hero (the garden grows with every "no thanks")
+        Box(Modifier.enter(2)) {
         Card {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("LEVEL ${stage + 1}", color = P.Sun, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("YOUR GARDEN", color = P.Sun, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
                     Text(Prefs.STAGES[stage], color = P.Text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
                 }
                 if (wilting) Chip("💧 thirsty", P.TintSky)
@@ -244,14 +259,17 @@ private fun Home(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Un
                 color = P.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp),
             )
         }
+        }
         Spacer(Modifier.height(12.dp))
 
         // Today's tiles
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Tile("✋", "$gates", "pauses", P.Sky, Modifier.weight(1f))
-            Tile("🌱", "$back", "turned back", P.Leaf, Modifier.weight(1f))
-            Tile("📱", "$opened", "let in", P.Purple, Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.enter(3)) {
+            Tile("✋", CountUp(gates), "pauses", P.Sky, Modifier.weight(1f))
+            Tile("🌱", CountUp(back), "turned back", P.Leaf, Modifier.weight(1f))
+            Tile("📱", CountUp(opened), "let in", P.Purple, Modifier.weight(1f))
         }
+        Spacer(Modifier.height(12.dp))
+        Box(Modifier.enter(4)) { BadgeStrip(refresh) { go(Screen.BADGES) } }
         Spacer(Modifier.height(12.dp))
 
         // Daily goal
@@ -363,6 +381,12 @@ private fun Home(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Un
             Card(color = P.TintYellow) {
                 Text("🎲 YOUR QUEST", color = P.Sun, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                 Text(quest, color = P.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, lineHeight = 25.sp)
+                Spacer(Modifier.height(10.dp))
+                val celebrate = LocalCelebrate.current
+                ChunkyButton("I did it ✓", onClick = {
+                    QuestHolder.current = null
+                    celebrate(Game.award(c, Game.Act.QUEST), "Quest done!")
+                }, color = P.Orange, contentColor = P.Text, height = 48.dp)
             }
         }
         Spacer(Modifier.height(24.dp))
@@ -533,7 +557,12 @@ private fun Grounding(onDone: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             Text("Notice how your body feels now compared to a minute ago.", color = P.Muted, fontSize = 15.sp, textAlign = TextAlign.Center)
             Spacer(Modifier.height(32.dp))
-            ChunkyButton("Grow a leaf & finish 🌱", onClick = { Prefs.choseLife(c); onDone() })
+            val celebrate = LocalCelebrate.current
+            ChunkyButton("Grow a leaf & finish 🌱", onClick = {
+                Prefs.choseLife(c)
+                celebrate(Game.award(c, Game.Act.GROUND), "Grounded!")
+                onDone()
+            })
         } else {
             val s = senses[idx]
             Chip("${idx + 1} / ${senses.size}", P.SurfaceHi)

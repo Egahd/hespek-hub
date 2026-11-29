@@ -132,7 +132,14 @@ fun UrgeSurfScreen(onBack: () -> Unit) {
     val c = LocalContext.current
     Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp)) {
         TextButton(onClick = onBack) { Text("← Back", color = P.Leaf, fontWeight = FontWeight.Bold) }
-        UrgeSurf(onDone = { passed -> if (passed) Prefs.choseLife(c); onBack() })
+        val celebrate = LocalCelebrate.current
+        UrgeSurf(onDone = { passed ->
+            if (passed) {
+                Prefs.choseLife(c)
+                celebrate(Game.award(c, Game.Act.SURF), "Urge surfed!")
+            }
+            onBack()
+        })
     }
 }
 
@@ -156,6 +163,7 @@ fun planText(c: android.content.Context, p: Prefs.Plan): String {
 fun PlansScreen(onBack: () -> Unit) {
     val c = LocalContext.current
     var plans by remember { mutableStateOf(Prefs.plans(c)) }
+    val celebrate = LocalCelebrate.current
     var pkg by remember { mutableStateOf("any") }
     var situation by remember { mutableStateOf("") }
     var action by remember { mutableStateOf("") }
@@ -234,6 +242,7 @@ fun PlansScreen(onBack: () -> Unit) {
                 enabled = situation.isNotBlank() && action.isNotBlank(),
                 onClick = {
                     Prefs.addPlan(c, pkg, situation, action)
+                    celebrate(Game.award(c, Game.Act.PLAN_MADE), "Plan made!")
                     plans = Prefs.plans(c)
                     situation = ""
                     action = ""
@@ -280,6 +289,7 @@ fun GuideScreen(onBack: () -> Unit) {
         val v = !(checks[id] ?: false)
         checks[id] = v
         Prefs.setChecked(c, id, v)
+        Game.checkBadges(c)
     }
     val done = ids.count { checks[it] == true }
 

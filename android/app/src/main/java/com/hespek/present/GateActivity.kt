@@ -87,7 +87,10 @@ class GateActivity : ComponentActivity() {
         val plan = Prefs.planFor(this, pkg)?.let { planText(this, it) }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() = chooseLife()
+            override fun handleOnBackPressed() {
+                record(Game.Act.BACK)
+                goHome()
+            }
         })
 
         setContent {
@@ -103,7 +106,8 @@ class GateActivity : ComponentActivity() {
                     bedEnd = Prefs.bedEnd(this),
                     quick = quick,
                     askDuration = Prefs.askDuration(this),
-                    onLife = ::chooseLife,
+                    onLife = ::record,
+                    onFinish = ::goHome,
                     onAllow = ::allow,
                 )
             }
@@ -116,8 +120,13 @@ class GateActivity : ComponentActivity() {
         recreate()
     }
 
-    private fun chooseLife() {
+    /** Counts a healthy choice and awards XP; the screen then celebrates before going home. */
+    private fun record(act: Game.Act): Game.Reward {
         Prefs.choseLife(this, pkg)
+        return Game.award(this, act)
+    }
+
+    private fun goHome() {
         startActivity(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -170,9 +179,23 @@ private fun GateScreen(
     bedEnd: Int,
     quick: Boolean,
     askDuration: Boolean,
-    onLife: () -> Unit,
+    onLife: (Game.Act) -> Game.Reward,
+    onFinish: () -> Unit,
     onAllow: (Int) -> Unit,
 ) {
+    var reward by remember { mutableStateOf<Game.Reward?>(null) }
+    var rewardTitle by remember { mutableStateOf("") }
+    fun life(act: Game.Act) {
+        if (reward != null) return
+        rewardTitle = act.label + "!"
+        reward = onLife(act)
+    }
+    val held = when (mode) {
+        GateActivity.MODE_FOCUS -> Game.Act.FOCUS_HELD
+        GateActivity.MODE_BEDTIME -> Game.Act.BEDTIME_HELD
+        else -> Game.Act.BACK
+    }
+
     var step by rememberSaveable {
         mutableStateOf(if (mode == GateActivity.MODE_FOCUS) Step.FOCUS else Step.BREATHE)
     }
@@ -271,9 +294,9 @@ private fun GateScreen(
                                 textAlign = TextAlign.Center, lineHeight = 28.sp,
                             )
                             Spacer(Modifier.height(20.dp))
-                            PlanCard(plan, onFollow = onLife)
+                            PlanCard(plan, onFollow = { life(Game.Act.PLAN) })
                             Spacer(Modifier.height(16.dp))
-                            ChunkyButton("I don't want to open $label", onClick = onLife)
+                            ChunkyButton("I don't want to open $label", onClick = { life(held) })
                             Spacer(Modifier.height(10.dp))
                             ChunkyOutline("🌊 Surf the urge (60 s)", onClick = { step = Step.URGE })
                             TextButton(onClick = stepAfterContinue) {
@@ -284,7 +307,7 @@ private fun GateScreen(
                         Step.ASK -> {
                             Title("What are you here for?")
                             Spacer(Modifier.height(16.dp))
-                            PlanCard(plan, onFollow = onLife)
+                            PlanCard(plan, onFollow = { life(Game.Act.PLAN) })
                             Spacer(Modifier.height(8.dp))
                             ChoiceTile("🎯", "Something specific", P.Sky) { step = Step.TIME }
                             ChoiceTile("🥱", "Bored / pure habit", P.Yellow, P.Text) { step = Step.QUEST }
@@ -295,7 +318,7 @@ private fun GateScreen(
                         Step.URGE -> UrgeSurf(
                             onDone = { passed ->
                                 if (passed) {
-                                    onLife()
+                                    life(Game.Act.SURF)
                                 } else {
                                     step = if (quick) Step.QUICK else Step.ASK
                                 }
@@ -307,7 +330,7 @@ private fun GateScreen(
                             Spacer(Modifier.height(14.dp))
                             Title(Content.quests[questIdx])
                             Spacer(Modifier.height(28.dp))
-                            ChunkyButton("I'll do it 🌱", onClick = onLife)
+                            ChunkyButton("I'll do it 🌱", onClick = { life(Game.Act.QUEST) })
                             Spacer(Modifier.height(10.dp))
                             ChunkyOutline("Give me another 🎲", onClick = {
                                 questIdx = (questIdx + 1 + (0 until Content.quests.size - 1).random()) % Content.quests.size
@@ -325,7 +348,7 @@ private fun GateScreen(
                                 )
                             }
                             Spacer(Modifier.height(28.dp))
-                            ChunkyButton("I'll face it 💪", onClick = onLife, color = P.Purple)
+                            ChunkyButton("I'll face it 💪", onClick = { life(held) }, color = P.Purple)
                             TextButton(onClick = { step = Step.TIME }) { Text("Not now, let me in", color = P.Muted) }
                         }
 
@@ -340,14 +363,14 @@ private fun GateScreen(
                             }
                             Spacer(Modifier.height(10.dp))
                             TextButton(onClick = { onAllow(0) }) { Text("Until I close it", color = P.Muted) }
-                            ChunkyOutline("Actually, never mind", onClick = onLife)
+                            ChunkyOutline("Actually, never mind", onClick = { life(held) })
                         }
 
                         Step.TIME_UP -> {
                             Text("⏰", fontSize = 64.sp)
                             Title("Did you get what you came for?")
                             Spacer(Modifier.height(28.dp))
-                            ChunkyButton("Yes, I'm done", onClick = onLife)
+                            ChunkyButton("Yes, I'm done", onClick = { life(held) })
                             TextButton(onClick = { onAllow(2) }) { Text("2 more minutes", color = P.Muted) }
                         }
 
@@ -357,9 +380,9 @@ private fun GateScreen(
                             Spacer(Modifier.height(8.dp))
                             Text("You set this up for a reason. $label will still be there later.", color = P.Muted, fontSize = 15.sp, textAlign = TextAlign.Center)
                             Spacer(Modifier.height(16.dp))
-                            PlanCard(plan, onFollow = onLife)
+                            PlanCard(plan, onFollow = { life(Game.Act.PLAN) })
                             Spacer(Modifier.height(16.dp))
-                            ChunkyButton("Back to what matters", onClick = onLife, color = P.Sky)
+                            ChunkyButton("Back to what matters", onClick = { life(held) }, color = P.Sky)
                             Spacer(Modifier.height(16.dp))
                             HoldToUnlock("Hold 5 s for 2 minutes (emergency)") { onAllow(2) }
                         }
@@ -373,7 +396,7 @@ private fun GateScreen(
                                 color = P.Muted, fontSize = 15.sp, textAlign = TextAlign.Center,
                             )
                             Spacer(Modifier.height(28.dp))
-                            ChunkyButton("I'm done for today", onClick = onLife)
+                            ChunkyButton("I'm done for today", onClick = { life(held) })
                             TextButton(onClick = { onAllow(5) }) { Text("5 more minutes", color = P.Muted) }
                         }
 
@@ -386,13 +409,14 @@ private fun GateScreen(
                                 color = P.Muted, fontSize = 15.sp, textAlign = TextAlign.Center,
                             )
                             Spacer(Modifier.height(28.dp))
-                            ChunkyButton("Put the phone down 😴", onClick = onLife, color = P.Purple)
+                            ChunkyButton("Put the phone down 😴", onClick = { life(held) }, color = P.Purple)
                             TextButton(onClick = { onAllow(5) }) { Text("5 minutes, then sleep", color = P.Muted) }
                         }
                     }
                 }
             }
         }
+        reward?.let { CelebrationOverlay(it, rewardTitle, onDone = onFinish, autoCloseMs = 2600) }
     }
 }
 

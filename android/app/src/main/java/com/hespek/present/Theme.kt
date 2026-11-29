@@ -1,6 +1,19 @@
 package com.hespek.present
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Typography
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -60,9 +73,31 @@ object P {
 
 fun Color.darker(f: Float = 0.75f) = Color(red * f, green * f, blue * f, alpha)
 
+/** Nunito: rounded, friendly, very legible (SIL Open Font License). */
+val Nunito = FontFamily(
+    Font(R.font.nunito_regular, FontWeight.Normal),
+    Font(R.font.nunito_semibold, FontWeight.Medium),
+    Font(R.font.nunito_semibold, FontWeight.SemiBold),
+    Font(R.font.nunito_bold, FontWeight.Bold),
+    Font(R.font.nunito_extrabold, FontWeight.ExtraBold),
+    Font(R.font.nunito_black, FontWeight.Black),
+)
+
+private val AppTypography = Typography().let { t ->
+    fun TextStyle.n() = copy(fontFamily = Nunito)
+    Typography(
+        displayLarge = t.displayLarge.n(), displayMedium = t.displayMedium.n(), displaySmall = t.displaySmall.n(),
+        headlineLarge = t.headlineLarge.n(), headlineMedium = t.headlineMedium.n(), headlineSmall = t.headlineSmall.n(),
+        titleLarge = t.titleLarge.n(), titleMedium = t.titleMedium.n(), titleSmall = t.titleSmall.n(),
+        bodyLarge = t.bodyLarge.n().copy(fontWeight = FontWeight.SemiBold), bodyMedium = t.bodyMedium.n(), bodySmall = t.bodySmall.n(),
+        labelLarge = t.labelLarge.n(), labelMedium = t.labelMedium.n(), labelSmall = t.labelSmall.n(),
+    )
+}
+
 @Composable
 fun PresentTheme(content: @Composable () -> Unit) {
     MaterialTheme(
+        typography = AppTypography,
         colorScheme = lightColorScheme(
             primary = P.Leaf,
             onPrimary = P.OnPrimary,
@@ -112,7 +147,7 @@ fun ChunkyButton(
         ) {
             Text(
                 text, color = if (enabled) contentColor else P.Muted, fontSize = 17.sp,
-                fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center,
+                fontWeight = FontWeight.Black, textAlign = TextAlign.Center, letterSpacing = 0.3.sp,
             )
         }
     }
@@ -186,8 +221,11 @@ fun Tile(
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
                 .padding(14.dp),
         ) {
-            Text(emoji, fontSize = 28.sp)
-            Spacer(Modifier.height(4.dp))
+            Box(
+                Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.28f)),
+                contentAlignment = Alignment.Center,
+            ) { Text(emoji, fontSize = 24.sp) }
+            Spacer(Modifier.height(8.dp))
             Text(title, color = textColor, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
             Text(sub, color = textColor.copy(alpha = 0.9f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
         }
@@ -204,20 +242,57 @@ fun Chip(text: String, color: Color, textColor: Color = P.Text) {
     )
 }
 
-/** Thick rounded progress bar. */
+/** Thick rounded progress bar that fills smoothly, with a glossy highlight. */
 @Composable
-fun FatBar(progress: Float, color: Color, modifier: Modifier = Modifier, track: Color = P.SurfaceHi) {
-    Box(modifier.fillMaxWidth().height(16.dp).clip(RoundedCornerShape(50)).background(track)) {
-        Box(
-            Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(16.dp)
-                .clip(RoundedCornerShape(50)).background(color)
-        )
+fun FatBar(
+    progress: Float,
+    color: Color,
+    modifier: Modifier = Modifier,
+    track: Color = P.SurfaceHi,
+    animate: Boolean = true,
+) {
+    val target = progress.coerceIn(0f, 1f)
+    val shown = if (animate) {
+        animateFloatAsState(target, tween(900, easing = FastOutSlowInEasing), label = "bar").value
+    } else target
+    Box(modifier.fillMaxWidth().height(18.dp).clip(RoundedCornerShape(50)).background(track)) {
+        if (shown > 0f) {
+            Box(
+                Modifier.fillMaxWidth(shown).height(18.dp).clip(RoundedCornerShape(50)).background(color)
+            ) {
+                Box(
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(top = 4.dp).height(4.dp)
+                        .clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.35f))
+                )
+            }
+        }
     }
+}
+
+/** Fades and slides content up when it first appears; [index] staggers a list. */
+@Composable
+fun Modifier.enter(index: Int): Modifier {
+    val v = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay(index * 55L)
+        v.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
+    }
+    return this.graphicsLayer {
+        alpha = v.value
+        translationY = (1f - v.value) * 36f
+    }
+}
+
+/** A number that counts up to its value. */
+@Composable
+fun CountUp(value: Int): String {
+    val v by animateIntAsState(value, tween(700, easing = FastOutSlowInEasing), label = "count")
+    return "$v"
 }
 
 @Composable
 fun Section(text: String) = Text(
-    text, color = P.Text, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold,
+    text, color = P.Text, fontSize = 21.sp, fontWeight = FontWeight.Black,
     modifier = Modifier.padding(bottom = 10.dp),
 )
 
