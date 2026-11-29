@@ -85,7 +85,7 @@ private fun buildApps(c: Context, events: List<Prefs.Event>): List<AppRow> {
             null
         }
     } else null
-    return Prefs.guarded(c).map { pkg ->
+    return Prefs.guarded(c).filter { GateActivity.appLabel(c, it) != "this app" }.map { pkg ->
         AppRow(
             label = GateActivity.appLabel(c, pkg),
             attempts24h = events.count { it.pkg == pkg && it.kind == Prefs.ATTEMPT && it.time >= dayAgo },
@@ -244,7 +244,7 @@ private fun WeekBars(week: List<Day>, selected: Int, onSelect: (Int) -> Unit, mo
 
         week.forEachIndexed { i, d ->
             val x = slot * i + (slot - barW) / 2f
-            if (i == selected) {
+            if (i == selected && d.back + d.opened > 0) {
                 drawRoundRect(
                     P.SurfaceHi, topLeft = Offset(slot * i + 2.dp.toPx(), 0f),
                     size = Size(slot - 4.dp.toPx(), size.height), cornerRadius = CornerRadius(8.dp.toPx()),

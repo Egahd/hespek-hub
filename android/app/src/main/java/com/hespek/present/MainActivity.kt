@@ -224,6 +224,19 @@ private fun Home(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Un
 
         UpdateCard(inSettings = false)
         Spacer(Modifier.height(4.dp))
+        if (ready && !enabled) {
+            Card(color = P.TintYellow) {
+                Text("🛡️ Your gate is off", color = P.Text, fontSize = 19.sp, fontWeight = FontWeight.Black)
+                Text("Setup's done. Switch it on so Present can catch the next mindless open.", color = P.Muted, fontSize = 13.sp)
+                Spacer(Modifier.height(10.dp))
+                ChunkyButton("Turn on my gate", onClick = {
+                    Prefs.setEnabled(c, true)
+                    GuardService.start(c)
+                    onChanged()
+                })
+            }
+            Spacer(Modifier.height(12.dp))
+        }
         Box(Modifier.enter(0)) { LevelCard(refresh) }
         Spacer(Modifier.height(12.dp))
         Box(Modifier.enter(1)) { DailyQuests(refresh) }

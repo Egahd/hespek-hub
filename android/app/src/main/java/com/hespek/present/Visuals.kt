@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.Dp
@@ -40,7 +41,7 @@ fun PresencePlant(stage: Int, leavesToday: Int, wilting: Boolean, modifier: Modi
         animationSpec = infiniteRepeatable(tween(3200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "angle",
     )
-    Canvas(modifier) {
+    Canvas(modifier.clipToBounds()) {
         drawIntoCanvas { canvas ->
             PlantRenderer.draw(canvas.nativeCanvas, size.width, size.height, stage, leavesToday, wilting, angle)
         }
