@@ -181,6 +181,10 @@ object Prefs {
         return all.filter { it.pkg == pkg }.randomOrNull() ?: all.filter { it.pkg == "any" }.randomOrNull()
     }
 
+    // ── Appearance: "system", "light" or "dark"
+    fun themeMode(c: Context): String = sp(c).getString("theme", "system") ?: "system"
+    fun setThemeMode(c: Context, v: String) = sp(c).edit().putString("theme", v).apply()
+
     // ── Daily phone goal: total minutes across guarded apps (0 = none)
     fun dailyGoal(c: Context) = sp(c).getInt("daily_goal", 0)
     fun setDailyGoal(c: Context, v: Int) = sp(c).edit().putInt("daily_goal", v).apply()

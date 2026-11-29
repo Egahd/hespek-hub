@@ -46,14 +46,29 @@ object PlantRenderer {
      * Draws a little scene: sun, hills, terracotta pot and the plant.
      * The plant itself is drawn in a centred square so it never looks lost on a wide card.
      */
-    fun draw(canvas: Canvas, w: Float, h: Float, stage: Int, leavesToday: Int, wilting: Boolean, swayDeg: Float = 0f) {
-        // Backdrop
+    fun draw(
+        canvas: Canvas, w: Float, h: Float, stage: Int, leavesToday: Int, wilting: Boolean,
+        swayDeg: Float = 0f, night: Boolean = false,
+    ) {
+        // Backdrop: sun and soft hills by day; moon, stars and dusky hills at night
         fill.shader = null
-        fill.color = SKY_SUN
-        canvas.drawCircle(w * 0.80f, h * 0.24f, minOf(w, h) * 0.16f, fill)
-        fill.color = HILL_BACK
+        val r = minOf(w, h) * 0.16f
+        if (night) {
+            fill.color = 0xFFF3E6C4.toInt()
+            canvas.drawCircle(w * 0.80f, h * 0.24f, r * 0.8f, fill)
+            fill.color = 0xFF241E18.toInt()
+            canvas.drawCircle(w * 0.80f + r * 0.35f, h * 0.24f - r * 0.2f, r * 0.7f, fill)   // crescent
+            fill.color = 0x99F3E6C4.toInt()
+            listOf(0.12f to 0.18f, 0.3f to 0.1f, 0.55f to 0.22f, 0.92f to 0.5f, 0.2f to 0.42f).forEach { (x, y) ->
+                canvas.drawCircle(w * x, h * y, r * 0.06f, fill)
+            }
+        } else {
+            fill.color = SKY_SUN
+            canvas.drawCircle(w * 0.80f, h * 0.24f, r, fill)
+        }
+        fill.color = if (night) 0xFF1E2A20.toInt() else HILL_BACK
         canvas.drawOval(RectF(-w * 0.2f, h * 0.70f, w * 0.65f, h * 1.25f), fill)
-        fill.color = HILL
+        fill.color = if (night) 0xFF243427.toInt() else HILL
         canvas.drawOval(RectF(w * 0.25f, h * 0.76f, w * 1.25f, h * 1.3f), fill)
 
         val s = minOf(w, h)

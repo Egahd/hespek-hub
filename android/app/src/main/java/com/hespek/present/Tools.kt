@@ -209,7 +209,7 @@ fun PlansScreen(onBack: () -> Unit) {
                         color = if (on) P.OnPrimary else P.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(if (on) P.Leaf else P.SurfaceHi)
+                            .background(if (on) P.Primary else P.SurfaceHi)
                             .clickable { pkg = p }
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                     )

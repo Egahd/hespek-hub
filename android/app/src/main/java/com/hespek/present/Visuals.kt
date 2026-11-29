@@ -43,7 +43,7 @@ fun PresencePlant(stage: Int, leavesToday: Int, wilting: Boolean, modifier: Modi
     )
     Canvas(modifier.clipToBounds()) {
         drawIntoCanvas { canvas ->
-            PlantRenderer.draw(canvas.nativeCanvas, size.width, size.height, stage, leavesToday, wilting, angle)
+            PlantRenderer.draw(canvas.nativeCanvas, size.width, size.height, stage, leavesToday, wilting, angle, night = P.dark)
         }
     }
 }

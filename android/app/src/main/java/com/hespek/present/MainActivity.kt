@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppTheme.apply(this)
         Weekly.schedule(this)
         Bedtime.schedule(this)
         val start = if (intent.getStringExtra(EXTRA_SCREEN) == "insights") Screen.INSIGHTS else Screen.HOME
@@ -87,6 +88,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        AppTheme.apply(this)
         refresh++
         if (Prefs.isEnabled(this) && Perms.ready(this)) GuardService.start(this)
         PresenceWidget.refresh(this)
@@ -278,7 +280,7 @@ private fun Home(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Un
         // Today's tiles
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.enter(3)) {
             Tile("✋", CountUp(gates), "pauses", P.Sky, Modifier.weight(1f))
-            Tile("🌱", CountUp(back), "turned back", P.Leaf, Modifier.weight(1f))
+            Tile("🌱", CountUp(back), "turned back", P.Primary, Modifier.weight(1f))
             Tile("📱", CountUp(opened), "let in", P.Purple, Modifier.weight(1f))
         }
         Spacer(Modifier.height(12.dp))
@@ -383,10 +385,10 @@ private fun Home(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Un
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Tile("🎲", "Quest", "Something real", P.Yellow, Modifier.weight(1f), textColor = P.Text) {
+            Tile("🎲", "Quest", "Something real", P.Yellow, Modifier.weight(1f), textColor = P.Ink) {
                 QuestHolder.next(); onChanged()
             }
-            Tile("📝", "My plans", "If-then plans", P.Orange, Modifier.weight(1f), textColor = P.Text) { go(Screen.PLANS) }
+            Tile("📝", "My plans", "If-then plans", P.Orange, Modifier.weight(1f), textColor = P.Ink) { go(Screen.PLANS) }
         }
         val quest = remember(refresh) { QuestHolder.current }
         if (quest != null) {
@@ -399,7 +401,7 @@ private fun Home(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Un
                 ChunkyButton("I did it ✓", onClick = {
                     QuestHolder.current = null
                     celebrate(Game.award(c, Game.Act.QUEST), "Quest done!")
-                }, color = P.Orange, contentColor = P.Text, height = 48.dp)
+                }, color = P.Orange, contentColor = P.Ink, height = 48.dp)
             }
         }
         Spacer(Modifier.height(24.dp))
@@ -452,16 +454,16 @@ private fun ToolsTab(go: (Screen) -> Unit) {
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Tile("🌊", "Urge surfing", "Ride out a craving", P.Sky, Modifier.weight(1f)) { go(Screen.URGE) }
-            Tile("📝", "If-then plans", "Decide in advance", P.Orange, Modifier.weight(1f), textColor = P.Text) { go(Screen.PLANS) }
+            Tile("📝", "If-then plans", "Decide in advance", P.Orange, Modifier.weight(1f), textColor = P.Ink) { go(Screen.PLANS) }
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Tile("🥗", "Phone diet", "Greyscale & notifications", P.Leaf, Modifier.weight(1f)) { go(Screen.GUIDE) }
+            Tile("🥗", "Phone diet", "Greyscale & notifications", P.Primary, Modifier.weight(1f)) { go(Screen.GUIDE) }
             Tile("🖐️", "Grounding", "5-4-3-2-1 senses", P.Purple, Modifier.weight(1f)) { go(Screen.GROUND) }
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Tile("🎯", "Goal & bedtime", "Focus, limits, wind-down", P.Yellow, Modifier.weight(1f), textColor = P.Text) { go(Screen.LIMITS) }
+            Tile("🎯", "Goal & bedtime", "Focus, limits, wind-down", P.Yellow, Modifier.weight(1f), textColor = P.Ink) { go(Screen.LIMITS) }
             Tile("📱", "Guarded apps", "Choose what to pause", P.SurfaceHi, Modifier.weight(1f), textColor = P.Text) { go(Screen.APPS) }
         }
         Spacer(Modifier.height(20.dp))
@@ -547,7 +549,7 @@ private data class Sense(val count: Int, val verb: String, val hint: String, val
 private val senses = listOf(
     Sense(5, "you can SEE", "Look slowly around. Name them in your head.", P.Sky),
     Sense(4, "you can FEEL", "Clothes on skin, the chair, the air, your feet.", P.Purple),
-    Sense(3, "you can HEAR", "Near and far. Even the quiet ones.", P.Leaf),
+    Sense(3, "you can HEAR", "Near and far. Even the quiet ones.", P.Primary),
     Sense(2, "you can SMELL", "Lean in close to something if you need to.", P.Orange),
     Sense(1, "you can TASTE", "Or one thing you're grateful for.", P.Yellow),
 )
@@ -580,7 +582,7 @@ private fun Grounding(onDone: () -> Unit) {
             val s = senses[idx]
             Chip("${idx + 1} / ${senses.size}", P.SurfaceHi)
             Spacer(Modifier.height(16.dp))
-            Text("${s.count}", color = s.color.darker(0.85f), fontSize = 110.sp, fontWeight = FontWeight.ExtraBold)
+            Text("${s.count}", color = if (P.dark) s.color else s.color.darker(0.85f), fontSize = 110.sp, fontWeight = FontWeight.ExtraBold)
             Text("things ${s.verb}", color = P.Text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
             Spacer(Modifier.height(8.dp))
             Text(s.hint, color = P.Muted, fontSize = 15.sp, textAlign = TextAlign.Center)
@@ -604,7 +606,7 @@ private fun Grounding(onDone: () -> Unit) {
                     if (taps >= s.count) { idx++; taps = 0 }
                 },
                 color = s.color,
-                contentColor = if (s.color == P.Yellow || s.color == P.Orange) P.Text else P.OnPrimary,
+                contentColor = if (s.color == P.Yellow || s.color == P.Orange) P.Ink else P.OnPrimary,
             )
             Spacer(Modifier.height(12.dp))
             TextButton(onClick = onDone) { Text("Exit", color = P.Muted) }

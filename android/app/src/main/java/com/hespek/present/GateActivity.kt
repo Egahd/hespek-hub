@@ -55,6 +55,7 @@ class GateActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppTheme.apply(this)
         pkg = intent.getStringExtra(EXTRA_PKG) ?: run { finish(); return }
         val mode = intent.getStringExtra(EXTRA_MODE) ?: MODE_NORMAL
         val fresh = savedInstanceState == null
@@ -310,9 +311,9 @@ private fun GateScreen(
                             PlanCard(plan, onFollow = { life(Game.Act.PLAN) })
                             Spacer(Modifier.height(8.dp))
                             ChoiceTile("🎯", "Something specific", P.Sky) { step = Step.TIME }
-                            ChoiceTile("🥱", "Bored / pure habit", P.Yellow, P.Text) { step = Step.QUEST }
+                            ChoiceTile("🥱", "Bored / pure habit", P.Yellow, P.Ink) { step = Step.QUEST }
                             ChoiceTile("🙈", "Avoiding something", P.Purple) { step = Step.AVOID }
-                            ChoiceTile("🌊", "It's a strong urge", P.Leaf) { step = Step.URGE }
+                            ChoiceTile("🌊", "It's a strong urge", P.Primary) { step = Step.URGE }
                         }
 
                         Step.URGE -> UrgeSurf(
@@ -428,7 +429,7 @@ private fun PlanCard(plan: String?, onFollow: () -> Unit) {
         Spacer(Modifier.height(4.dp))
         Text(plan, color = P.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold, lineHeight = 23.sp)
         Spacer(Modifier.height(10.dp))
-        ChunkyButton("Follow my plan ✓", onClick = onFollow, color = P.Orange, contentColor = P.Text, height = 48.dp)
+        ChunkyButton("Follow my plan ✓", onClick = onFollow, color = P.Orange, contentColor = P.Ink, height = 48.dp)
     }
 }
 

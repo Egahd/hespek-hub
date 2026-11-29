@@ -162,7 +162,7 @@ fun LevelBadge(level: Int, sizeDp: Int = 56) {
             Modifier.size(sizeDp.dp).background(P.Yellow, CircleShape).border(3.dp, P.Yellow.darker(0.88f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Text("$level", color = P.Text, fontSize = (sizeDp * 0.42f).sp, fontWeight = FontWeight.Black)
+            Text("$level", color = P.Ink, fontSize = (sizeDp * 0.42f).sp, fontWeight = FontWeight.Black)
         }
     }
 }

@@ -32,7 +32,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.view.WindowCompat
+import android.app.Activity
+import android.content.Context
+import android.content.res.Configuration
+import android.graphics.drawable.ColorDrawable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -46,29 +55,65 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Bold & playful palette. Text/fill pairs checked for ≥4.5:1 contrast (big text ≥3:1). */
+/**
+ * Bold & playful palette, in light and dark. Colours are getters, so flipping [dark]
+ * recolours every screen. Text/fill pairs checked for ≥4.5:1 contrast (big bold text ≥3:1).
+ */
 object P {
-    val Bg = Color(0xFFFFF7E8)          // warm cream
-    val Surface = Color(0xFFFFFFFF)     // cards
-    val SurfaceHi = Color(0xFFFFEFD3)   // tinted card / selected
-    val Line = Color(0xFFF0E2C8)        // card edge + 3D shadow
-    val Text = Color(0xFF2B2118)        // ink
-    val Muted = Color(0xFF7A6A5C)
-    val OnPrimary = Color.White
+    var dark by mutableStateOf(false)
 
-    val Leaf = Color(0xFF15803D)        // primary green (buttons, links)
-    val LeafDeep = Color(0xFF22A55B)    // bright green fills
-    val Sun = Color(0xFFC2410C)         // orange text (warnings, streak)
-    val Orange = Color(0xFFFF7A2F)      // orange fills (with ink text)
-    val Yellow = Color(0xFFFFC93C)      // yellow fills (with ink text)
-    val Purple = Color(0xFF7C3AED)      // purple fills (white text)
-    val Sky = Color(0xFF0E7FC7)         // blue fills (white text)
+    private fun pick(light: Long, night: Long) = Color(if (dark) night else light)
+
+    val Bg get() = pick(0xFFFFF7E8, 0xFF17130F)          // warm cream / warm near-black
+    val Surface get() = pick(0xFFFFFFFF, 0xFF241E18)     // cards
+    val SurfaceHi get() = pick(0xFFFFEFD3, 0xFF2F271F)   // tinted card / selected
+    val Line get() = pick(0xFFF0E2C8, 0xFF3A3027)        // card edge + 3D ledge
+    val Text get() = pick(0xFF2B2118, 0xFFF6EEE3)
+    val Muted get() = pick(0xFF7A6A5C, 0xFFB9A996)
+    val OnPrimary = Color.White
+    /** Dark text for yellow/orange fills, in both themes. */
+    val Ink = Color(0xFF2B2118)
+
+    /** Button and selected-chip fill (white text on it in both themes). */
+    val Primary = Color(0xFF15803D)
+    /** Green for links and highlights (readable on the background in each theme). */
+    val Leaf get() = pick(0xFF15803D, 0xFF3DCB72)
+    val LeafDeep = Color(0xFF22A55B)                     // bright green fills, bars
+    val Sun get() = pick(0xFFC2410C, 0xFFFF9A5C)         // orange text (warnings, streak)
+    val Orange = Color(0xFFFF7A2F)                       // fills, with Ink text
+    val Yellow = Color(0xFFFFC93C)                       // fills, with Ink text
+    val Purple = Color(0xFF7C3AED)                       // fills, white text
+    val Sky = Color(0xFF0E7FC7)                          // fills, white text
     val Soil = Color(0xFF7A5236)
 
-    // Soft tints for whole-screen backgrounds on the pause screen.
-    val TintSky = Color(0xFFE3F2FD)
-    val TintYellow = Color(0xFFFFF4CC)
-    val TintLavender = Color(0xFFEDE7FF)
+    // Soft tints for whole-screen backgrounds and highlight cards.
+    val TintSky get() = pick(0xFFE3F2FD, 0xFF13283A)
+    val TintYellow get() = pick(0xFFFFF4CC, 0xFF33290F)
+    val TintLavender get() = pick(0xFFEDE7FF, 0xFF251E3D)
+}
+
+/** Works out light/dark from the user's choice (or the system) and colours the window to match. */
+object AppTheme {
+    fun isDark(c: Context): Boolean = when (Prefs.themeMode(c)) {
+        "dark" -> true
+        "light" -> false
+        else -> (c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    }
+
+    fun apply(a: Activity) {
+        P.dark = isDark(a)
+        val bg = P.Bg.toArgb()
+        a.window.setBackgroundDrawable(ColorDrawable(bg))
+        @Suppress("DEPRECATION")
+        run {
+            a.window.statusBarColor = bg
+            a.window.navigationBarColor = bg
+        }
+        WindowCompat.getInsetsController(a.window, a.window.decorView).apply {
+            isAppearanceLightStatusBars = !P.dark
+            isAppearanceLightNavigationBars = !P.dark
+        }
+    }
 }
 
 fun Color.darker(f: Float = 0.75f) = Color(red * f, green * f, blue * f, alpha)
@@ -98,8 +143,8 @@ private val AppTypography = Typography().let { t ->
 fun PresentTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         typography = AppTypography,
-        colorScheme = lightColorScheme(
-            primary = P.Leaf,
+        colorScheme = (if (P.dark) darkColorScheme(
+            primary = P.Primary,
             onPrimary = P.OnPrimary,
             secondary = P.Purple,
             onSecondary = P.OnPrimary,
@@ -109,7 +154,18 @@ fun PresentTheme(content: @Composable () -> Unit) {
             onSurface = P.Text,
             surfaceVariant = P.SurfaceHi,
             onSurfaceVariant = P.Muted,
-        ),
+        ) else lightColorScheme(
+            primary = P.Primary,
+            onPrimary = P.OnPrimary,
+            secondary = P.Purple,
+            onSecondary = P.OnPrimary,
+            background = P.Bg,
+            onBackground = P.Text,
+            surface = P.Surface,
+            onSurface = P.Text,
+            surfaceVariant = P.SurfaceHi,
+            onSurfaceVariant = P.Muted,
+        )),
         content = content,
     )
 }
@@ -120,7 +176,7 @@ fun ChunkyButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    color: Color = P.Leaf,
+    color: Color = P.Primary,
     contentColor: Color = P.OnPrimary,
     height: Dp = 56.dp,
     enabled: Boolean = true,
@@ -234,7 +290,7 @@ fun Tile(
 
 /** Small rounded label like "🔥 6". */
 @Composable
-fun Chip(text: String, color: Color, textColor: Color = P.Text) {
+fun Chip(text: String, color: Color, textColor: Color = if (color == P.Yellow || color == P.Orange) P.Ink else P.Text) {
     Text(
         text,
         color = textColor, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold,

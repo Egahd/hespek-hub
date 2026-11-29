@@ -83,7 +83,7 @@ fun LimitsScreen(onBack: () -> Unit) {
                         color = if (on) P.OnPrimary else P.Text, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                            .background(if (on) P.Leaf else P.SurfaceHi)
+                            .background(if (on) P.Primary else P.SurfaceHi)
                             .clickable { goal = m; Prefs.setDailyGoal(c, m) }
                             .padding(vertical = 12.dp),
                     )

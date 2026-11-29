@@ -83,7 +83,7 @@ fun DailyQuests(refresh: Int) {
                 Box(
                     Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(if (done) P.Yellow else P.SurfaceHi),
                     contentAlignment = Alignment.Center,
-                ) { Text(if (done) "✓" else q.emoji, fontSize = 20.sp, fontWeight = FontWeight.Black, color = P.Text) }
+                ) { Text(if (done) "✓" else q.emoji, fontSize = 20.sp, fontWeight = FontWeight.Black, color = P.Ink) }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

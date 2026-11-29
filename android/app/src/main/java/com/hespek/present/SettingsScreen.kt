@@ -44,6 +44,7 @@ internal fun SettingsScreen(go: (Screen) -> Unit) {
     var secs by remember { mutableFloatStateOf(Prefs.quickSeconds(c).toFloat()) }
     var ask by remember { mutableStateOf(Prefs.askDuration(c)) }
     var message by remember { mutableStateOf<String?>(null) }
+    var theme by remember { mutableStateOf(Prefs.themeMode(c)) }
 
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -78,7 +79,31 @@ internal fun SettingsScreen(go: (Screen) -> Unit) {
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Tile("📱", "Guarded apps", "What gets paused", P.Sky, Modifier.weight(1f)) { go(Screen.APPS) }
-            Tile("🎯", "Limits", "Goal, focus, bedtime", P.Yellow, Modifier.weight(1f), textColor = P.Text) { go(Screen.LIMITS) }
+            Tile("🎯", "Limits", "Goal, focus, bedtime", P.Yellow, Modifier.weight(1f), textColor = P.Ink) { go(Screen.LIMITS) }
+        }
+        Spacer(Modifier.height(20.dp))
+        Section("Appearance")
+        Card {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                listOf(Triple("system", "📱", "System"), Triple("light", "☀️", "Light"), Triple("dark", "🌙", "Dark")).forEach { (key, emoji, label) ->
+                    val on = theme == key
+                    Column(
+                        Modifier.weight(1f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (on) P.Primary else P.SurfaceHi)
+                            .clickable {
+                                theme = key
+                                Prefs.setThemeMode(c, key)
+                                (c as? android.app.Activity)?.let { AppTheme.apply(it) }
+                            }
+                            .padding(vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(emoji, fontSize = 22.sp)
+                        Text(label, color = if (on) P.OnPrimary else P.Text, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                    }
+                }
+            }
         }
         Spacer(Modifier.height(20.dp))
         Section("Pause style")
@@ -112,7 +137,7 @@ internal fun SettingsScreen(go: (Screen) -> Unit) {
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             modifier = Modifier.weight(1f)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(if (on) P.Leaf else P.SurfaceHi)
+                                .background(if (on) P.Primary else P.SurfaceHi)
                                 .clickable { secs = v.toFloat(); Prefs.setQuickSeconds(c, v) }
                                 .padding(vertical = 12.dp),
                         )
