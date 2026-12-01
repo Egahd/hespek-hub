@@ -9,6 +9,7 @@ on:
       - "wifi-radar/radar.py"
       - "wifi-radar/index.html"
       - "wifi-radar/test_radar.py"
+      - "wifi-radar/smoke_test.js"
       - ".github/workflows/wifi-radar-pc.yml"
   workflow_dispatch:
 
@@ -32,6 +33,14 @@ jobs:
           python-version: "3.12"
       - name: Test
         run: python -m unittest -v test_radar
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Browser smoke test (no script errors, radar draws, finder works)
+        run: |
+          npm install --no-save playwright@1.49.1
+          npx playwright install --with-deps chromium
+          PYTHON=python node smoke_test.js
       - name: Stamp version
         run: |
           BUILD=$GITHUB_RUN_NUMBER

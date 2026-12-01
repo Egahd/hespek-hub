@@ -3,3 +3,5 @@ __pycache__/
 *.bak
 .update-*
 dist/
+node_modules/
+package-lock.json
