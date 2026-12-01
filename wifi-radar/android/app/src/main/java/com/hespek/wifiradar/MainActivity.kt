@@ -644,6 +644,7 @@ class MainActivity : Activity(), SensorEventListener {
         updGo = findViewById(R.id.updGo)
         checkBtn = findViewById(R.id.checkUpd)
         findViewById<TextView>(R.id.version).text = "WiFi Radar v${BuildConfig.VERSION_NAME}"
+        announceIfUpdated()
         findViewById<ProgressBar>(R.id.updProgress).progressTintList = ColorStateList.valueOf(getColor(R.color.phos))
         checkBtn.setOnClickListener { checkForUpdate(manual = true) }
         findViewById<Button>(R.id.updLater).setOnClickListener { updCard.visibility = View.GONE }
@@ -666,6 +667,17 @@ class MainActivity : Activity(), SensorEventListener {
                 }
             }
         }.start()
+    }
+
+    /** After an over-the-air update, confirm it once so you know it worked. */
+    private fun announceIfUpdated() {
+        val sp = getSharedPreferences("radar_update", MODE_PRIVATE)
+        val previous = sp.getInt("last_run_code", 0)
+        sp.edit().putInt("last_run_code", BuildConfig.VERSION_CODE).apply()
+        if (previous in 1 until BuildConfig.VERSION_CODE) {
+            findViewById<TextView>(R.id.version).text = "WiFi Radar v${BuildConfig.VERSION_NAME} · just updated ✓"
+            android.widget.Toast.makeText(this, "✓ Updated to v${BuildConfig.VERSION_NAME}", android.widget.Toast.LENGTH_LONG).show()
+        }
     }
 
     internal fun showUpdate(info: Updater.Info) {
