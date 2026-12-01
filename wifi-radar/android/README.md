@@ -18,7 +18,8 @@ Works on Android 8.0 and newer.
   1. Settings › About phone › tap **Build number** 7 times (this unlocks Developer options).
   2. Settings › System › **Developer options** › turn **Wi-Fi scan throttling** OFF.
 - Distance is estimated from signal strength. Walls and people make it rough.
-- Direction on the radar is not real. A phone's WiFi can't tell which way a signal comes from, so each network gets a fixed spot. Use Track mode and walk around to find it.
+- **🧭 Find direction.** Tap a network, then *Find direction*. Hold the phone flat in front of your chest and turn slowly in a full circle (about 30 s). Your body blocks WiFi, so the signal peaks when you face the router. The app builds a "signal flower", then shows an arrow ("↻ Turn right 40°") and places that network at its real direction on the radar, which now turns with your compass. Works best on the network you're connected to (live readings) or with scan throttling off. Sweep again after you move a few metres.
+- Networks you haven't swept are shown at placeholder positions; only swept ones (with a beam line) are at their real direction.
 
 ## Build it yourself
 

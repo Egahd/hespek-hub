@@ -6,6 +6,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Typeface
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.location.LocationManager
 import android.media.AudioManager
 import android.media.ToneGenerator
@@ -25,6 +29,7 @@ import android.text.TextUtils
 import android.text.TextWatcher
 import android.text.style.ForegroundColorSpan
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
@@ -32,10 +37,16 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
-class MainActivity : Activity() {
+class MainActivity : Activity(), SensorEventListener {
 
     private lateinit var wifi: WifiManager
     private val aps = HashMap<String, Ap>()
@@ -50,6 +61,19 @@ class MainActivity : Activity() {
     private var soundOn = false
     private var tone: ToneGenerator? = null
 
+    // compass + direction finder
+    private var sensors: SensorManager? = null
+    private var rotationSensor: Sensor? = null
+    private var heading: Float? = null
+    private var hx = 0.0; private var hy = 0.0
+    private val rotM = FloatArray(9); private val orient = FloatArray(3)
+    private var sweep: DirectionSweep? = null
+    private var sweepBssid: String? = null
+    private var sweepActive = false
+    private var sweepLastScanTs = 0L
+    private var sweepLastScanReq = 0L
+    private var lastHeadingUi = 0L
+
     private lateinit var status: TextView
     private lateinit var banner: TextView
     private lateinit var radar: RadarView
@@ -63,6 +87,14 @@ class MainActivity : Activity() {
     private lateinit var tHint: TextView
     private lateinit var spark: SparkView
     private lateinit var soundBtn: Button
+    private lateinit var tDir: TextView
+    private lateinit var findDir: Button
+    private lateinit var sweepCard: View
+    private lateinit var sweepTitle: TextView
+    private lateinit var sweepView: SweepView
+    private lateinit var sweepMsg: TextView
+    private lateinit var sweepSub: TextView
+    private lateinit var sweepDone: Button
 
     private val dp by lazy { resources.displayMetrics.density }
     private val dimColor by lazy { getColor(R.color.dim) }
@@ -90,6 +122,20 @@ class MainActivity : Activity() {
         tHint = findViewById(R.id.tHint)
         spark = findViewById(R.id.spark)
         soundBtn = findViewById(R.id.sound)
+        tDir = findViewById(R.id.tDir)
+        findDir = findViewById(R.id.findDir)
+        sweepCard = findViewById(R.id.sweepCard)
+        sweepTitle = findViewById(R.id.sweepTitle)
+        sweepView = findViewById(R.id.sweepView)
+        sweepMsg = findViewById(R.id.sweepMsg)
+        sweepSub = findViewById(R.id.sweepSub)
+        sweepDone = findViewById(R.id.sweepDone)
+
+        sensors = getSystemService(SENSOR_SERVICE) as? SensorManager
+        rotationSensor = sensors?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+        findDir.setOnClickListener { startSweep() }
+        sweepDone.setOnClickListener { if (sweepActive) finishSweep() else startSweep() }
+        findViewById<Button>(R.id.sweepCancel).setOnClickListener { closeSweep() }
 
         applyInsets()
 
@@ -111,6 +157,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (hasPermissions()) startScanning() else requestPermissions(neededPermissions(), REQ)
+        rotationSensor?.let { sensors?.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
     }
 
     override fun onPause() {
@@ -118,6 +165,8 @@ class MainActivity : Activity() {
         running = false
         ui.removeCallbacks(tick)
         ui.removeCallbacks(beep)
+        ui.removeCallbacks(sweepTick)
+        sensors?.unregisterListener(this)
     }
 
     override fun onDestroy() {
@@ -180,6 +229,7 @@ class MainActivity : Activity() {
         banner.visibility = View.GONE
         ui.post(tick)
         if (soundOn) ui.post(beep)
+        if (sweepActive) ui.post(sweepTick)
     }
 
     private fun update() {
@@ -261,8 +311,10 @@ class MainActivity : Activity() {
         status.text = "${aps.size} networks · ${if (throttled) "scan limited" else "scan #$scans"}"
         radar.aps = shown
         radar.selected = selected
+        radar.heading = if (shown.any { it.bearing != null }) heading else null
         renderList(shown)
         renderTrack()
+        updateSweepText()
     }
 
     private fun renderList(shown: List<Ap>) {
@@ -344,7 +396,145 @@ class MainActivity : Activity() {
 
     private fun select(bssid: String?) {
         selected = if (bssid == null || bssid == selected) null else bssid
+        if (selected != sweepBssid) closeSweep()
         render()
+    }
+
+    // ------------------------------------------------------------ compass
+
+    override fun onSensorChanged(e: SensorEvent) {
+        if (e.sensor.type != Sensor.TYPE_ROTATION_VECTOR) return
+        SensorManager.getRotationMatrixFromVector(rotM, e.values)
+        SensorManager.getOrientation(rotM, orient)
+        onHeading(Math.toDegrees(orient[0].toDouble()).toFloat())
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+
+    /** New compass reading (degrees, 0 = north). Smoothed on the unit circle. */
+    internal fun onHeading(deg: Float) {
+        val r = Math.toRadians(deg.toDouble())
+        if (heading == null) { hx = cos(r); hy = sin(r) } else { hx = 0.85 * hx + 0.15 * cos(r); hy = 0.85 * hy + 0.15 * sin(r) }
+        val h = ((Math.toDegrees(atan2(hy, hx)).toFloat() % 360f) + 360f) % 360f
+        heading = h
+        sweepView.heading = h
+        if (aps.values.any { it.bearing != null }) radar.heading = h
+        sweepView.invalidate()
+        val now = SystemClock.uptimeMillis()
+        if (now - lastHeadingUi > 150) {      // keep text updates cheap
+            lastHeadingUi = now
+            updateSweepText()
+            aps[selected]?.bearing?.let { tDir.text = "🧭 " + turnText(it, h) }
+        }
+    }
+
+    // ------------------------------------------------------------ direction finder
+
+    private fun startSweep() {
+        val ap = aps[selected] ?: return
+        if (heading == null) {
+            showBanner("Waiting for the compass… move the phone in a figure-8 to calibrate it, then try again.")
+            return
+        }
+        sweep = DirectionSweep()
+        sweepBssid = ap.bssid
+        sweepActive = true
+        sweepLastScanTs = ap.lastScanTs
+        sweepView.sweep = sweep
+        sweepView.bearing = null
+        sweepView.sweeping = true
+        sweepTitle.text = ap.label
+        sweepCard.visibility = View.VISIBLE
+        sweepDone.text = "Done"
+        updateSweepText()
+        ui.removeCallbacks(sweepTick)
+        ui.post(sweepTick)
+        sweepCard.post { (findViewById<ScrollView>(R.id.scroll)).smoothScrollTo(0, sweepCard.top - (12 * dp).toInt()) }
+    }
+
+    /** Samples the target's signal together with the current compass heading. */
+    private val sweepTick = object : Runnable {
+        override fun run() {
+            if (!sweepActive || !running) return
+            val s = sweep; val ap = aps[sweepBssid]; val h = heading
+            if (s != null && ap != null && h != null) {
+                var level: Int? = null
+                if (ap.connected) {
+                    @Suppress("DEPRECATION")
+                    val r = wifi.connectionInfo?.rssi
+                    if (r != null && r > -127) level = r
+                } else {
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - sweepLastScanReq > 2500) {
+                        sweepLastScanReq = now
+                        @Suppress("DEPRECATION")
+                        throttled = !(try { wifi.startScan() } catch (_: SecurityException) { false })
+                    }
+                    val r = try { wifi.scanResults } catch (_: SecurityException) { null }
+                        ?.firstOrNull { it.BSSID.equals(ap.bssid, ignoreCase = true) }
+                    if (r != null && r.timestamp > sweepLastScanTs) { sweepLastScanTs = r.timestamp; level = r.level }
+                }
+                if (level != null && s.add(h, level)) {
+                    sweepView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                }
+                sweepView.invalidate()
+                updateSweepText()
+                if (s.covered == s.bins) { finishSweep(); return }
+            }
+            ui.postDelayed(this, 400)
+        }
+    }
+
+    private fun finishSweep() {
+        val s = sweep ?: return
+        val ap = aps[sweepBssid]
+        val res = s.result()
+        if (res == null) {
+            sweepSub.text = "Keep turning. At least half the circle is needed (${s.covered}/${s.bins})."
+            return
+        }
+        sweepActive = false
+        ui.removeCallbacks(sweepTick)
+        ap?.bearing = res.bearing
+        ap?.bearingConfidence = res.confidence
+        sweepView.sweeping = false
+        sweepView.bearing = res.bearing
+        sweepView.invalidate()
+        sweepDone.text = "Sweep again"
+        updateSweepText()
+        sweepCard.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        render()
+    }
+
+    private fun closeSweep() {
+        sweepActive = false
+        ui.removeCallbacks(sweepTick)
+        sweepBssid = null
+        if (::sweepCard.isInitialized) sweepCard.visibility = View.GONE
+    }
+
+    private fun updateSweepText() {
+        if (sweepCard.visibility != View.VISIBLE) return
+        val s = sweep ?: return
+        val h = heading ?: return
+        val ap = aps[sweepBssid]
+        if (sweepActive) {
+            sweepMsg.text = "TURN SLOWLY ↻  ${s.covered}/${s.bins}"
+            sweepSub.text = buildString {
+                append("Hold the phone flat in front of your chest and turn on the spot, about one full circle in 30 seconds. ")
+                append("Your body blocks WiFi, so the signal is strongest when you face the router.")
+                if (ap != null && !ap.connected && throttled)
+                    append("\n\n⚠ Android is limiting scans, so sectors will fill slowly. Turn off Wi-Fi scan throttling in Developer options, or pick the network you're connected to.")
+            }
+        } else {
+            val b = ap?.bearing ?: return
+            sweepMsg.text = turnText(b, h)
+            val diff = abs(angleDiff(b, h)).roundToInt()
+            sweepSub.text = "Router is probably ${compassName(b)} of you (${b.roundToInt()}°) · confidence ${ap.bearingConfidence}.\n" +
+                (if (ap.bearingConfidence == "LOW") "The signal barely changed as you turned. Try again away from walls and big metal objects. " else "") +
+                (if (diff <= 20) "Walk this way and watch the dBm climb. " else "") +
+                "After you move a few metres, sweep again for a fresh fix."
+        }
     }
 
     private fun renderTrack() {
@@ -372,6 +562,13 @@ class MainActivity : Activity() {
         } else {
             tTrend.text = "collecting readings…"; tTrend.setTextColor(dimColor)
         }
+
+        val b = ap.bearing
+        val hd = heading
+        tDir.visibility = if (b != null && hd != null) View.VISIBLE else View.GONE
+        if (b != null && hd != null) tDir.text = "🧭 " + turnText(b, hd)
+        findDir.visibility = if (rotationSensor != null) View.VISIBLE else View.GONE
+        findDir.text = if (b == null) "🧭  Find direction" else "🧭  Find direction again"
 
         tHint.text = when {
             ap.connected -> "Live: you're connected to this network, so the reading updates every second. " +

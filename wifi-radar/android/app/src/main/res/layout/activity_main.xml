@@ -80,7 +80,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:lineSpacingMultiplier="1.2"
-                android:text="Distance from the centre is estimated from signal strength. WiFi doesn't reveal direction, so each network gets a fixed spot around the circle. To find one, tap it and walk around in Track mode."
+                android:text="Distance from the centre is estimated from signal strength. Until you measure it, a network's spot around the circle is just a placeholder. Tap a network, then 🧭 Find direction: the radar turns with your compass and shows it at its real direction with a beam line."
                 android:textColor="@color/dim"
                 android:textSize="11.5sp" />
         </LinearLayout>
@@ -197,6 +197,114 @@
                 android:lineSpacingMultiplier="1.2"
                 android:textColor="@color/dim"
                 android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/tDir"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:fontFamily="monospace"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/findDir"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/btn"
+                android:stateListAnimator="@null"
+                android:text="🧭  Find direction"
+                android:textAllCaps="false"
+                android:textColor="@color/ink"
+                android:textSize="15sp" />
+        </LinearLayout>
+
+        <!-- direction finder -->
+        <LinearLayout
+            android:id="@+id/sweepCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/card_track"
+            android:orientation="vertical"
+            android:padding="14dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:text="DIRECTION FINDER"
+                android:textColor="@color/dim"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/sweepTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+
+            <com.hespek.wifiradar.SweepView
+                android:id="@+id/sweepView"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginVertical="8dp" />
+
+            <TextView
+                android:id="@+id/sweepMsg"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:gravity="center"
+                android:textColor="#FFFFFF"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/sweepSub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="center"
+                android:lineSpacingMultiplier="1.2"
+                android:textColor="@color/dim"
+                android:textSize="12.5sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/sweepCancel"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/btn"
+                    android:stateListAnimator="@null"
+                    android:text="Close"
+                    android:textAllCaps="false"
+                    android:textColor="@color/ink" />
+
+                <Button
+                    android:id="@+id/sweepDone"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/btn"
+                    android:stateListAnimator="@null"
+                    android:text="Done"
+                    android:textAllCaps="false"
+                    android:textColor="@color/ink" />
+            </LinearLayout>
         </LinearLayout>
 
         <!-- list -->

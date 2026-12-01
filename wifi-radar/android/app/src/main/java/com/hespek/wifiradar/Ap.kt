@@ -16,6 +16,8 @@ class Ap(val bssid: String) {
     var lastSeen = 0L        // elapsedRealtime ms
     val history = ArrayDeque<Int>()
     val angle: Float = stableAngle(bssid)
+    var bearing: Float? = null          // measured with the direction finder (compass degrees)
+    var bearingConfidence = ""
 
     fun add(level: Int, now: Long) {
         rssi = level

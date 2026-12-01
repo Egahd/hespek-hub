@@ -22,6 +22,8 @@ class RadarView(ctx: Context, attrs: AttributeSet?) : View(ctx, attrs) {
 
     var aps: List<Ap> = emptyList()
     var selected: String? = null
+    /** Compass heading of the phone's top edge; when set, measured networks sit at their real direction. */
+    var heading: Float? = null
     var onSelect: ((String) -> Unit)? = null
 
     private val dp = resources.displayMetrics.density
@@ -103,17 +105,25 @@ class RadarView(ctx: Context, attrs: AttributeSet?) : View(ctx, attrs) {
         hits.clear()
         text.typeface = Typeface.DEFAULT
         text.textSize = 11 * dp
+        val hd = heading
         for (ap in aps) {
             val r = radiusFor(ap.distance, rMax)
-            val rad = Math.toRadians(ap.angle - 90.0)
+            val real = ap.bearing != null && hd != null
+            val ang = if (real) ((ap.bearing!! - hd!!) % 360 + 360) % 360 else ap.angle
+            val rad = Math.toRadians(ang - 90.0)
             val x = cx + cos(rad).toFloat() * r
             val y = cx + sin(rad).toFloat() * r
-            val since = ((sweep - ap.angle + 360) % 360) / 360f        // 0 = just swept
+            val since = ((sweep - ang + 360) % 360) / 360f        // 0 = just swept
             val glow = max(0.25f, 1 - since * 0.85f)
             val col = signalColor(ap.smooth)
             val size = (3 + quality(ap.smooth) / 25f) * dp
             val isSel = ap.bssid == selected
 
+            if (real) {                        // measured direction: beam from you to it
+                stroke.color = col; stroke.alpha = 150; stroke.strokeWidth = 2 * dp
+                c.drawLine(cx, cx, x, y, stroke)
+                stroke.strokeWidth = dp
+            }
             fill.color = col
             fill.alpha = (glow * 70).toInt()
             c.drawCircle(x, y, size * 2.2f, fill)
@@ -142,6 +152,14 @@ class RadarView(ctx: Context, attrs: AttributeSet?) : View(ctx, attrs) {
                 c.drawText(name, if (left) x - size - 4 * dp else x + size + 4 * dp, y + 4 * dp, text)
             }
             hits.add(Hit(x, y, size + 14 * dp, ap.bssid))
+        }
+
+        // north marker (radar turns with the compass)
+        if (hd != null) {
+            val nr = Math.toRadians(-hd - 90.0)
+            text.typeface = Typeface.DEFAULT_BOLD; text.textSize = 13 * dp
+            text.textAlign = Paint.Align.CENTER; text.color = 0xFFFF6B5A.toInt()
+            c.drawText("N", cx + cos(nr).toFloat() * (rMax - 22 * dp), cx + sin(nr).toFloat() * (rMax - 22 * dp) + 5 * dp, text)
         }
 
         // you
