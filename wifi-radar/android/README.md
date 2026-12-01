@@ -14,7 +14,7 @@ Works on Android 8.0 and newer.
 ## Tips
 
 - **The network you're connected to updates live every second.** It has a white ring on the radar and "CONNECTED" in the list. It's the best one to track.
-- **Other networks update slowly.** Android lets an app scan only 4 times every 2 minutes. For live tracking of any network, turn that limit off:
+- **Other networks update every ~30 s**, evenly spaced, because Android lets an app scan only 4 times every 2 minutes. Turn that limit off and they update every 10 s, or **every 2.5 s while you're tracking or sweeping one**:
   1. Settings › About phone › tap **Build number** 7 times (this unlocks Developer options).
   2. Settings › System › **Developer options** › turn **Wi-Fi scan throttling** OFF.
 - Distance is estimated from signal strength. Walls and people make it rough.

@@ -71,7 +71,6 @@ class MainActivity : Activity(), SensorEventListener {
     private var sweepBssid: String? = null
     private var sweepActive = false
     private var sweepLastScanTs = 0L
-    private var sweepLastScanReq = 0L
     private var lastHeadingUi = 0L
 
     private lateinit var status: TextView
@@ -235,14 +234,7 @@ class MainActivity : Activity(), SensorEventListener {
     private fun update() {
         val now = SystemClock.elapsedRealtime()
 
-        // Ask for a fresh scan every 10 s. Android 9+ allows only 4 per 2 minutes;
-        // when throttled startScan() returns false and we keep using the cached results.
-        if (lastScanRequest == 0L || now - lastScanRequest > 10_000) {
-            lastScanRequest = now
-            @Suppress("DEPRECATION")
-            val ok = try { wifi.startScan() } catch (_: SecurityException) { false }
-            throttled = !ok
-        }
+        maybeScan(now)
 
         val results: List<ScanResult> = try { wifi.scanResults ?: emptyList() } catch (_: SecurityException) { emptyList() }
         val nowMicros = now * 1000
@@ -277,6 +269,36 @@ class MainActivity : Activity(), SensorEventListener {
         render()
     }
 
+    /** Is Android's 4-scans-per-2-minutes limit active for this app? */
+    private fun throttleOn(): Boolean = when {
+        Build.VERSION.SDK_INT >= 30 -> try { wifi.isScanThrottleEnabled } catch (_: RuntimeException) { true }
+        Build.VERSION.SDK_INT >= 28 -> true            // Android 9-10: always on, can't be queried
+        else -> false                                  // Android 8: no foreground limit
+    }
+
+    /** Scan fast while tracking/sweeping a network whose signal we can't read live. */
+    private fun wantsFastScan(): Boolean {
+        val target = if (sweepActive) sweepBssid else selected
+        val ap = aps[target] ?: return false
+        return !ap.connected
+    }
+
+    private var scanEvery = 10_000L
+
+    private fun maybeScan(now: Long) {
+        scanEvery = scanInterval(throttleOn(), wantsFastScan())
+        if (lastScanRequest != 0L && now - lastScanRequest < scanEvery) return
+        lastScanRequest = now
+        @Suppress("DEPRECATION")
+        val ok = try { wifi.startScan() } catch (_: SecurityException) { false }
+        throttled = !ok          // still use cached results if Android refused
+    }
+
+    private fun limited() = throttled || throttleOn()
+
+    private fun everyText(): String =
+        if (scanEvery % 1000 == 0L) "${scanEvery / 1000} s" else String.format(Locale.ROOT, "%.1f s", scanEvery / 1000.0)
+
     private fun locationOn(): Boolean {
         val lm = getSystemService(LOCATION_SERVICE) as LocationManager
         return if (Build.VERSION.SDK_INT >= 28) lm.isLocationEnabled
@@ -308,7 +330,7 @@ class MainActivity : Activity(), SensorEventListener {
 
     private fun render() {
         val shown = aps.values.filter(::visible).sortedByDescending { it.smooth }
-        status.text = "${aps.size} networks · ${if (throttled) "scan limited" else "scan #$scans"}"
+        status.text = "${aps.size} networks · scan every ${everyText()}"
         radar.aps = shown
         radar.selected = selected
         radar.heading = if (shown.any { it.bearing != null }) heading else null
@@ -464,12 +486,7 @@ class MainActivity : Activity(), SensorEventListener {
                     val r = wifi.connectionInfo?.rssi
                     if (r != null && r > -127) level = r
                 } else {
-                    val now = SystemClock.elapsedRealtime()
-                    if (now - sweepLastScanReq > 2500) {
-                        sweepLastScanReq = now
-                        @Suppress("DEPRECATION")
-                        throttled = !(try { wifi.startScan() } catch (_: SecurityException) { false })
-                    }
+                    maybeScan(SystemClock.elapsedRealtime())
                     val r = try { wifi.scanResults } catch (_: SecurityException) { null }
                         ?.firstOrNull { it.BSSID.equals(ap.bssid, ignoreCase = true) }
                     if (r != null && r.timestamp > sweepLastScanTs) { sweepLastScanTs = r.timestamp; level = r.level }
@@ -523,7 +540,7 @@ class MainActivity : Activity(), SensorEventListener {
             sweepSub.text = buildString {
                 append("Hold the phone flat in front of your chest and turn on the spot, about one full circle in 30 seconds. ")
                 append("Your body blocks WiFi, so the signal is strongest when you face the router.")
-                if (ap != null && !ap.connected && throttled)
+                if (ap != null && !ap.connected && limited())
                     append("\n\n⚠ Android is limiting scans, so sectors will fill slowly. Turn off Wi-Fi scan throttling in Developer options, or pick the network you're connected to.")
             }
         } else {
@@ -573,8 +590,10 @@ class MainActivity : Activity(), SensorEventListener {
         tHint.text = when {
             ap.connected -> "Live: you're connected to this network, so the reading updates every second. " +
                 "Walk slowly; the closer the number is to 0, the closer you are."
-            throttled -> "Updates only every ~30 s because Android limits WiFi scans. For live tracking go to " +
-                "Settings › Developer options and turn OFF “Wi-Fi scan throttling”."
+            limited() -> "Updates every ~30 s because Android limits apps to 4 WiFi scans per 2 minutes. " +
+                "For updates every 2.5 s go to Settings › Developer options and turn OFF “Wi-Fi scan throttling”."
+            wantsFastScan() -> "Fast scan: updating every ${everyText()} while you track this network. " +
+                "Walk slowly; the closer the number is to 0, the closer you are."
             else -> "Walk slowly and watch the number. The closer it is to 0, the closer you are to the router. " +
                 "Turn on sound and it beeps faster as you get closer."
         }

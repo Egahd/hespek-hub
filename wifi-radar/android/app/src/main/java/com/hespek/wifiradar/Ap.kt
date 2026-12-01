@@ -88,3 +88,15 @@ fun securityOf(caps: String): String {
         else -> "Open"
     }
 }
+
+/**
+ * Milliseconds between WiFi scan requests.
+ * With Android's scan throttle on (4 scans per 2 minutes) we space scans evenly
+ * at 31 s instead of bursting 4 and then stalling ~90 s. With it off we scan
+ * every 10 s, or every 2.5 s while tracking a network we can't read live.
+ */
+fun scanInterval(throttleOn: Boolean, fast: Boolean): Long = when {
+    throttleOn -> 31_000L
+    fast -> 2_500L
+    else -> 10_000L
+}

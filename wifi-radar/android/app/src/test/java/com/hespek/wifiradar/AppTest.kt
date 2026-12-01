@@ -179,6 +179,17 @@ class AppTest {
     }
 
     @Test
+    fun scanPacing() {
+        assertEquals(31_000L, scanInterval(throttleOn = true, fast = false))
+        assertEquals(31_000L, scanInterval(throttleOn = true, fast = true))   // never burst past the limit
+        assertEquals(10_000L, scanInterval(throttleOn = false, fast = false))
+        assertEquals(2_500L, scanInterval(throttleOn = false, fast = true))
+        // 31 s spacing never puts 5 scans inside any 2-minute window
+        val times = (0 until 20).map { it * 31_000L }
+        assertTrue(times.indices.all { i -> times.count { it in times[i] until times[i] + 120_000L } <= 4 })
+    }
+
+    @Test
     fun distanceModel() {
         assertEquals(2.2, estimateDistance(-50.0, 2437), 0.1)
         assertEquals(21.5, estimateDistance(-80.0, 2437), 0.5)
