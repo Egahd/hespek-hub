@@ -155,17 +155,27 @@ class AppTest {
         assertEquals(View.VISIBLE, find.visibility)
         find.performClick()
 
-        // router is at 60 degrees: turn a full circle, body shadow shapes the signal
+        // router is at 60 degrees: follow the app's arrows, holding still at each direction.
+        // Android refreshes the connected RSSI only every ~3 s, so the reading only
+        // changes on a "poll", exactly like a real phone.
         val rnd = Random(3)
-        var h = 0f
-        while (activity.findViewById<View>(R.id.sweepCard).visibility == View.VISIBLE &&
-            activity.findViewById<TextView>(R.id.sweepMsg).text.startsWith("TURN SLOWLY") && h < 720f) {
-            face(h % 360f)
-            val body = 8 * cos(Math.toRadians((h - 60f).toDouble()))
-            shadowOf(info).setRssi((-60 + body + rnd.nextDouble(-2.0, 2.0)).roundToInt())
-            ShadowLooper.idleMainLooper(400, TimeUnit.MILLISECONDS)
-            h += 6f
+        var polls = 0
+        var steps = 0
+        var target = activity.sweepTarget()
+        while (target != null && steps < 400) {
+            face(target)
+            if (steps % 15 == 0) {               // a new reading every 3 s (15 x 200 ms)
+                val body = 8 * cos(Math.toRadians((target - 60f).toDouble()))
+                shadowOf(info).setRssi((-60 + body + rnd.nextDouble(-2.0, 2.0)).roundToInt())
+                polls++
+            }
+            ShadowLooper.idleMainLooper(200, TimeUnit.MILLISECONDS)
+            steps++
+            if (steps == 40) shot(activity, "android-sweep-mid.png")
+            target = activity.sweepTarget()
         }
+        println("SWEEP took ${steps * 0.2} s simulated")
+        assertTrue("sweep should finish in under a minute, took ${steps * 0.2}s", steps * 0.2 < 60)
         // now face 20 degrees: router should be ~40 degrees to the right
         face(20f)
         ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
@@ -200,6 +210,21 @@ class AppTest {
         assertTrue(activity.findViewById<TextView>(R.id.updTitle).text.contains("1.3.7"))
         assertTrue(activity.findViewById<TextView>(R.id.version).text.startsWith("WiFi Radar v"))
         shot(activity, "android-update.png")
+    }
+
+    @Test
+    fun headingAtAnyTilt() {
+        // flat, top edge pointing north
+        assertEquals(0f, headingFromRotation(floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f))!!, 0.5f)
+        // upright (screen facing you), back of the phone pointing north
+        assertEquals(0f, headingFromRotation(floatArrayOf(1f, 0f, 0f, 0f, 0f, -1f, 0f, 1f, 0f))!!, 0.5f)
+        // flat, top edge pointing east
+        assertEquals(90f, headingFromRotation(floatArrayOf(0f, 1f, 0f, -1f, 0f, 0f, 0f, 0f, 1f))!!, 0.5f)
+        // tilted 45 degrees (how people really hold a phone), facing west.
+        // Columns = phone's X (right), Y (top), Z (screen) in East/North/Up: X=north, Y=west+up, Z=east+up
+        val c = 0.7071f
+        val west = floatArrayOf(0f, -c, c,  1f, 0f, 0f,  0f, c, c)
+        assertEquals(270f, headingFromRotation(west)!!, 0.5f)
     }
 
     @Test

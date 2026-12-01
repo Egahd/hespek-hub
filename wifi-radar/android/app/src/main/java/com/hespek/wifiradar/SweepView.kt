@@ -22,6 +22,9 @@ class SweepView(ctx: Context, attrs: AttributeSet?) : View(ctx, attrs) {
     var heading: Float = 0f
     var bearing: Float? = null
     var sweeping = false
+    /** Direction the user should face now (guided sweep), and how far through holding still (0..1). */
+    var target: Float? = null
+    var hold = 0f
 
     private val dp = resources.displayMetrics.density
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -50,7 +53,7 @@ class SweepView(ctx: Context, attrs: AttributeSet?) : View(ctx, attrs) {
 
         // petals
         if (s != null) {
-            val cur = s.binOf(heading)
+            val cur = target?.let { s.binOf(it) } ?: -1
             for (i in 0 until s.bins) {
                 val start = screenDeg(i * s.width) - s.width / 2 + 1.5f
                 val m = s.mean(i)
@@ -105,9 +108,25 @@ class SweepView(ctx: Context, attrs: AttributeSet?) : View(ctx, attrs) {
             c.drawPath(arrow, fill)
         }
 
-        // centre
+        // arrow toward the direction to face next
+        val t = target
+        if (sweeping && t != null) {
+            val a = Math.toRadians(screenDeg(t).toDouble())
+            val ux = cos(a).toFloat(); val uy = sin(a).toFloat()
+            stroke.color = 0xB3FFFFFF.toInt(); stroke.strokeWidth = 3 * dp; stroke.strokeCap = Paint.Cap.ROUND
+            c.drawLine(cx + ux * 22 * dp, cy + uy * 22 * dp, cx + ux * rMax * 0.55f, cy + uy * rMax * 0.55f, stroke)
+            stroke.strokeWidth = dp; stroke.strokeCap = Paint.Cap.BUTT
+        }
+
+        // centre (+ hold-still progress ring)
         fill.color = 0xFF04120A.toInt(); c.drawCircle(cx, cy, 16 * dp, fill)
         stroke.color = 0x804DFF8F.toInt(); c.drawCircle(cx, cy, 16 * dp, stroke)
+        if (sweeping && hold > 0f) {
+            stroke.color = 0xFF4DFF8F.toInt(); stroke.strokeWidth = 4 * dp
+            oval.set(cx - 20 * dp, cy - 20 * dp, cx + 20 * dp, cy + 20 * dp)
+            c.drawArc(oval, -90f, 360f * hold.coerceIn(0f, 1f), false, stroke)
+            stroke.strokeWidth = dp
+        }
         text.textSize = 10 * dp; text.typeface = Typeface.MONOSPACE; text.color = 0xFFD9FFE6.toInt()
         c.drawText("YOU", cx, cy + 4 * dp, text)
     }

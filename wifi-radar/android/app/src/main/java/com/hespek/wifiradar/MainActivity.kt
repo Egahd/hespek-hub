@@ -66,11 +66,15 @@ class MainActivity : Activity(), SensorEventListener {
     private var rotationSensor: Sensor? = null
     private var heading: Float? = null
     private var hx = 0.0; private var hy = 0.0
-    private val rotM = FloatArray(9); private val orient = FloatArray(3)
+    private val rotM = FloatArray(9)
     private var sweep: DirectionSweep? = null
     private var sweepBssid: String? = null
     private var sweepActive = false
     private var sweepLastScanTs = 0L
+    private var sweepStartBin = 0
+    private var sweepStep = 0
+    private var alignedSince = 0L          // elapsedRealtime when the user started facing the target (0 = not facing it)
+    private var alignValue: Int? = null    // connected RSSI when they arrived, to spot the next fresh reading
     private var lastHeadingUi = 0L
 
     private lateinit var status: TextView
@@ -432,8 +436,7 @@ class MainActivity : Activity(), SensorEventListener {
     override fun onSensorChanged(e: SensorEvent) {
         if (e.sensor.type != Sensor.TYPE_ROTATION_VECTOR) return
         SensorManager.getRotationMatrixFromVector(rotM, e.values)
-        SensorManager.getOrientation(rotM, orient)
-        onHeading(Math.toDegrees(orient[0].toDouble()).toFloat())
+        headingFromRotation(rotM)?.let { onHeading(it) }
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
@@ -441,7 +444,7 @@ class MainActivity : Activity(), SensorEventListener {
     /** New compass reading (degrees, 0 = north). Smoothed on the unit circle. */
     internal fun onHeading(deg: Float) {
         val r = Math.toRadians(deg.toDouble())
-        if (heading == null) { hx = cos(r); hy = sin(r) } else { hx = 0.85 * hx + 0.15 * cos(r); hy = 0.85 * hy + 0.15 * sin(r) }
+        if (heading == null) { hx = cos(r); hy = sin(r) } else { hx = 0.7 * hx + 0.3 * cos(r); hy = 0.7 * hy + 0.3 * sin(r) }
         val h = ((Math.toDegrees(atan2(hy, hx)).toFloat() % 360f) + 360f) % 360f
         heading = h
         sweepView.heading = h
@@ -463,48 +466,110 @@ class MainActivity : Activity(), SensorEventListener {
             showBanner("Waiting for the compass… move the phone in a figure-8 to calibrate it, then try again.")
             return
         }
-        sweep = DirectionSweep()
-        sweepBssid = ap.bssid
-        sweepActive = true
-        sweepLastScanTs = ap.lastScanTs
-        sweepView.sweep = sweep
-        sweepView.bearing = null
-        sweepView.sweeping = true
         sweepTitle.text = ap.label
         sweepCard.visibility = View.VISIBLE
+        sweepCard.post { (findViewById<ScrollView>(R.id.scroll)).smoothScrollTo(0, sweepCard.top - (12 * dp).toInt()) }
+
+        // Without live readings a sweep would take minutes, so say so instead of starting one.
+        if (!ap.connected && limited()) {
+            sweep = null; sweepActive = false
+            sweepView.sweep = null; sweepView.bearing = null; sweepView.sweeping = false
+            sweepMsg.text = "NEEDS LIVE READINGS"
+            sweepSub.text = "Android only lets this network update every ~30 s, so finding its direction would take minutes.\n\n" +
+                "Either pick the network you're connected to (it updates live), or go to Settings › Developer options " +
+                "and turn OFF “Wi-Fi scan throttling”, then try again."
+            sweepDone.text = "Try again"
+            return
+        }
+
+        val s = DirectionSweep()
+        sweep = s
+        sweepBssid = ap.bssid
+        sweepActive = true
+        sweepStartBin = s.binOf(heading!!)
+        sweepStep = 0
+        alignedSince = 0L
+        sweepLastScanTs = ap.lastScanTs
+        sweepView.sweep = s
+        sweepView.bearing = null
+        sweepView.sweeping = true
         sweepDone.text = "Done"
         updateSweepText()
         ui.removeCallbacks(sweepTick)
         ui.post(sweepTick)
-        sweepCard.post { (findViewById<ScrollView>(R.id.scroll)).smoothScrollTo(0, sweepCard.top - (12 * dp).toInt()) }
     }
 
-    /** Samples the target's signal together with the current compass heading. */
+    /** The direction (compass degrees) the user should face for the current step. */
+    internal fun sweepTarget(): Float? {
+        val s = sweep ?: return null
+        if (!sweepActive) return null
+        return ((sweepStartBin + sweepStep) % s.bins) * s.width
+    }
+
+    private fun connectedRssi(): Int? {
+        @Suppress("DEPRECATION")
+        val r = wifi.connectionInfo?.rssi
+        return if (r != null && r > -127) r else null
+    }
+
+    /**
+     * Guided sweep: face each of 8 directions in turn and hold still until a FRESH
+     * reading arrives. Stale readings were the problem with a continuous spin:
+     * Android only refreshes signal strength every few seconds.
+     */
     private val sweepTick = object : Runnable {
         override fun run() {
             if (!sweepActive || !running) return
-            val s = sweep; val ap = aps[sweepBssid]; val h = heading
-            if (s != null && ap != null && h != null) {
-                var level: Int? = null
-                if (ap.connected) {
-                    @Suppress("DEPRECATION")
-                    val r = wifi.connectionInfo?.rssi
-                    if (r != null && r > -127) level = r
+            val s = sweep; val ap = aps[sweepBssid]; val h = heading; val target = sweepTarget()
+            if (s != null && ap != null && h != null && target != null) {
+                val now = SystemClock.elapsedRealtime()
+                if (abs(angleDiff(target, h)) > 22f) {
+                    alignedSince = 0L                       // turned away: start this direction over
+                    sweepView.hold = 0f
                 } else {
-                    maybeScan(SystemClock.elapsedRealtime())
-                    val r = try { wifi.scanResults } catch (_: SecurityException) { null }
-                        ?.firstOrNull { it.BSSID.equals(ap.bssid, ignoreCase = true) }
-                    if (r != null && r.timestamp > sweepLastScanTs) { sweepLastScanTs = r.timestamp; level = r.level }
+                    if (alignedSince == 0L) {
+                        alignedSince = now
+                        alignValue = connectedRssi()
+                        if (!ap.connected) forceScan(now)
+                    }
+                    val held = now - alignedSince
+                    var level: Int? = null
+                    if (ap.connected) {
+                        val v = connectedRssi()
+                        // a changed value means Android took a new reading after we arrived;
+                        // otherwise its ~3 s refresh has certainly happened by 3.5 s
+                        if (v != null && ((v != alignValue && held >= 800) || held >= 3500)) level = v
+                        sweepView.hold = (held / 3500f).coerceAtMost(1f)
+                    } else {
+                        val r = try { wifi.scanResults } catch (_: SecurityException) { null }
+                            ?.firstOrNull { it.BSSID.equals(ap.bssid, ignoreCase = true) }
+                        if (r != null && r.timestamp > sweepLastScanTs && r.timestamp / 1000 >= alignedSince) {
+                            sweepLastScanTs = r.timestamp; level = r.level
+                        }
+                        if (level == null && held > 8000) { forceScan(now); alignedSince = now }  // retry a lost scan
+                        sweepView.hold = (held / 4000f).coerceAtMost(0.95f)
+                    }
+                    if (level != null) {
+                        s.add(target, level)
+                        sweepStep++
+                        alignedSince = 0L
+                        sweepView.hold = 0f
+                        sweepView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        if (sweepStep >= s.bins) { finishSweep(); return }
+                    }
                 }
-                if (level != null && s.add(h, level)) {
-                    sweepView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                }
+                sweepView.target = sweepTarget()
                 sweepView.invalidate()
                 updateSweepText()
-                if (s.covered == s.bins) { finishSweep(); return }
             }
-            ui.postDelayed(this, 400)
+            ui.postDelayed(this, 200)
         }
+    }
+
+    private fun forceScan(now: Long) {
+        lastScanRequest = now
+        @Suppress("DEPRECATION")
+        throttled = !(try { wifi.startScan() } catch (_: SecurityException) { false })
     }
 
     private fun finishSweep() {
@@ -512,7 +577,7 @@ class MainActivity : Activity(), SensorEventListener {
         val ap = aps[sweepBssid]
         val res = s.result()
         if (res == null) {
-            sweepSub.text = "Keep turning. At least half the circle is needed (${s.covered}/${s.bins})."
+            sweepSub.text = "Do at least ${s.bins / 2} directions first (${s.covered}/${s.bins})."
             return
         }
         sweepActive = false
@@ -520,6 +585,8 @@ class MainActivity : Activity(), SensorEventListener {
         ap?.bearing = res.bearing
         ap?.bearingConfidence = res.confidence
         sweepView.sweeping = false
+        sweepView.target = null
+        sweepView.hold = 0f
         sweepView.bearing = res.bearing
         sweepView.invalidate()
         sweepDone.text = "Sweep again"
@@ -541,13 +608,12 @@ class MainActivity : Activity(), SensorEventListener {
         val h = heading ?: return
         val ap = aps[sweepBssid]
         if (sweepActive) {
-            sweepMsg.text = "TURN SLOWLY ↻  ${s.covered}/${s.bins}"
-            sweepSub.text = buildString {
-                append("Hold the phone flat in front of your chest and turn on the spot, about one full circle in 30 seconds. ")
-                append("Your body blocks WiFi, so the signal is strongest when you face the router.")
-                if (ap != null && !ap.connected && limited())
-                    append("\n\n⚠ Android is limiting scans, so sectors will fill slowly. Turn off Wi-Fi scan throttling in Developer options, or pick the network you're connected to.")
-            }
+            val t = sweepTarget() ?: return
+            val step = "${sweepStep + 1}/${s.bins}"
+            sweepMsg.text = if (alignedSince != 0L) "✋ HOLD STILL…  $step"
+                else turnText(t, h).replace("STRAIGHT AHEAD", "ALMOST THERE") + "  ·  $step"
+            sweepSub.text = "Hold the phone in front of your chest (any angle) and turn your whole body to face the arrow. " +
+                "When it says hold still, wait for the click. Your body blocks WiFi, so the signal is strongest when you face the router."
         } else {
             val b = ap?.bearing ?: return
             sweepMsg.text = turnText(b, h)

@@ -3,6 +3,7 @@ package com.hespek.wifiradar
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -15,7 +16,7 @@ import kotlin.math.sin
  * when it's behind you. We bucket (compass heading, signal) samples into sectors
  * and take a power-weighted circular mean of the strongest ones.
  */
-class DirectionSweep(val bins: Int = 12) {
+class DirectionSweep(val bins: Int = 8) {
     private val sum = DoubleArray(bins)
     private val count = IntArray(bins)
     val width = 360f / bins
@@ -79,4 +80,18 @@ fun turnText(target: Float, heading: Float): String {
         d > 0 -> "↻ TURN RIGHT $n°"
         else -> "↺ TURN LEFT $n°"
     }
+}
+
+/**
+ * Compass heading of "straight ahead, away from you" for a phone held at ANY tilt.
+ * [r] is the 3x3 device-to-world rotation matrix (rows: East, North, Up).
+ * We add the phone's top edge (+Y) and the direction its back faces (-Z): when it's
+ * flat the top points ahead, when it's upright the back does, and when tilted both do.
+ * Returns null if the phone is held in a way that has no clear "ahead".
+ */
+fun headingFromRotation(r: FloatArray): Float? {
+    val east = r[1] - r[2]
+    val north = r[4] - r[5]
+    if (hypot(east, north) < 0.3f) return null
+    return ((Math.toDegrees(atan2(east.toDouble(), north.toDouble())).toFloat()) + 360f) % 360f
 }
