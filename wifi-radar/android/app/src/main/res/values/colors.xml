@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#04120A</color>
+    <color name="panel">#071D10</color>
+    <color name="line">#244DFF8F</color>
+    <color name="line2">#474DFF8F</color>
+    <color name="phos">#4DFF8F</color>
+    <color name="phos_d">#1F9C50</color>
+    <color name="dim">#6F9A80</color>
+    <color name="ink">#D9FFE6</color>
+</resources>
