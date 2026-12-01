@@ -135,7 +135,11 @@ class Updates(unittest.TestCase):
             self.assertIn("VERSION = 9 ", read(os.path.join(tmp, "radar.py")))
             self.assertIn("WIFI RADAR 9", read(os.path.join(tmp, "index.html")))
             self.assertIn("VERSION = 0 ", read(os.path.join(tmp, "radar.py.bak")))   # previous kept
-            import time; time.sleep(1.0)
+            import time
+            for _ in range(50):                  # restart is scheduled ~0.8 s later
+                if restarted:
+                    break
+                time.sleep(0.1)
             self.assertEqual(restarted, [True])
             # a broken download must leave the installed files untouched
             served["radar.py"] = "this is not python ("

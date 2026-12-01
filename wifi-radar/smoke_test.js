@@ -20,9 +20,12 @@ const fail = msg => { console.error('SMOKE TEST FAILED:', msg); process.exitCode
     for (let i = 0; i < 20; i++) {
       try { await page.goto(`http://localhost:${PORT}`); break; } catch (e) { await page.waitForTimeout(500); }
     }
-    await page.waitForTimeout(4000);
-
-    const rows = await page.locator('.row').count();
+    let rows = 0;
+    for (let i = 0; i < 40 && rows < 5; i++) {         // wait for the first scans
+      await page.waitForTimeout(250);
+      rows = await page.locator('.row').count();
+    }
+    await page.waitForTimeout(500);
     if (rows < 5) fail(`expected networks in the list, got ${rows}`);
     if (!(await page.textContent('#ver')).includes('WiFi Radar for PC')) fail('version footer never filled in');
     const painted = await page.evaluate(() => {
@@ -36,8 +39,11 @@ const fail = msg => { console.error('SMOKE TEST FAILED:', msg); process.exitCode
     await page.click('#findDir');
     if (!(await page.isVisible('#finder'))) fail('direction finder did not open');
     await page.click('#fGo');
-    await page.waitForTimeout(3000);
-    const step = await page.evaluate(() => finder && finder.step);
+    let step = 0;
+    for (let i = 0; i < 40 && !(step >= 1); i++) {   // up to 10 s on a slow machine
+      await page.waitForTimeout(250);
+      step = await page.evaluate(() => finder && finder.step);
+    }
     if (!(step >= 1)) fail(`direction finder took no reading (step=${step})`);
 
     if (errors.length) fail('page errors: ' + errors.join(' | '));
