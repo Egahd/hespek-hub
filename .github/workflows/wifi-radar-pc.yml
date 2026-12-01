@@ -32,15 +32,20 @@ jobs:
         with:
           python-version: "3.12"
       - name: Test
-        run: python -m unittest -v test_radar
+        run: |
+          set -o pipefail
+          python -m unittest -v test_radar 2>&1 | tee test.log || {
+            echo "::error title=Unit tests failed::$(tail -c 1800 test.log | tr '\n' ' ')"; exit 1; }
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
       - name: Browser smoke test (no script errors, radar draws, finder works)
         run: |
-          npm install --no-save playwright@1.49.1
-          npx playwright install --with-deps chromium
-          PYTHON=python node smoke_test.js
+          set -o pipefail
+          npm install --no-save playwright@1.49.1 > npm.log 2>&1 || { echo "::error title=npm install failed::$(tail -c 1500 npm.log | tr '\n' ' ')"; exit 1; }
+          npx playwright install --with-deps chromium > pw.log 2>&1 || { echo "::error title=browser install failed::$(tail -c 1500 pw.log | tr '\n' ' ')"; exit 1; }
+          PYTHON=python node smoke_test.js 2>&1 | tee smoke.log || {
+            echo "::error title=Smoke test failed::$(tail -c 1800 smoke.log | tr '\n' ' ')"; exit 1; }
       - name: Stamp version
         run: |
           BUILD=$GITHUB_RUN_NUMBER
