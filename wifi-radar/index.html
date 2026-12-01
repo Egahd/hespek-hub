@@ -60,6 +60,27 @@ button.on{background:var(--phos-d);color:#02140a;border-color:var(--phos)}
 .meter b{display:block;height:100%;width:0;transition:width .4s,background .4s}
 #spark{width:100%;height:60px;display:block}
 .hint{font-size:12px;color:var(--dim);margin-top:6px;line-height:1.5}
+.btn-wide{width:100%;margin-top:10px;padding:10px;font-size:14px}
+.dir{font-family:var(--mono);font-weight:700;font-size:14px;margin-top:10px;display:none}
+.finder{display:none;margin-bottom:12px;border-color:var(--phos-d)}
+.finder.show{display:block}
+#flower{width:100%;max-width:280px;aspect-ratio:1;display:block;margin:8px auto}
+.fmsg{font-family:var(--mono);font-weight:700;font-size:17px;text-align:center;color:#fff}
+.fsub{font-size:12.5px;color:var(--dim);text-align:center;line-height:1.5;margin-top:6px}
+.brow{display:flex;gap:8px;margin-top:12px}
+.brow button{flex:1;padding:10px;font-size:14px}
+button.primary{background:var(--phos-d);color:#02140a;border-color:var(--phos);font-weight:600}
+button:disabled{opacity:.5;cursor:default}
+.upd{display:none;margin-bottom:12px;border-color:var(--phos-d)}
+.upd.show{display:block}
+.upd h3{color:var(--phos);font-size:15px}
+.upd p{font-size:13px;margin-top:4px;line-height:1.45}
+.upd .bar{height:6px;border-radius:4px;background:#03100a;margin-top:10px;overflow:hidden;display:none}
+.upd .bar b{display:block;height:100%;width:40%;background:var(--phos);animation:slide 1.2s infinite linear}
+@keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+footer{max-width:1200px;margin:14px auto 0;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;font-family:var(--mono);font-size:11.5px;color:var(--dim)}
+footer button{font-size:12px;padding:6px 10px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--phos-d);color:#02140a;font-weight:600;padding:10px 16px;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.4);display:none;z-index:9}
 </style>
 </head>
 <body>
@@ -75,13 +96,25 @@ button.on{background:var(--phos-d);color:#02140a;border-color:var(--phos)}
       <span style="--c:var(--strong)">Strong (&gt; −60 dBm)</span>
       <span style="--c:var(--mid)">Fair (−60 to −75)</span>
       <span style="--c:var(--weak)">Weak (&lt; −75)</span>
+      <span style="--c:transparent;outline:0">◯ Connected</span>
     </div>
-    <p class="note">Distance from you = estimated from signal strength. WiFi doesn't reveal direction, so each network gets a fixed bearing on the radar.
-      To physically find one, tap it and use <b>Track</b> mode while you walk around.</p>
+    <p class="note">Distance from the centre is estimated from signal strength. A network's spot around the circle is a placeholder until you
+      measure it: click it, then <b>🧭 Find direction</b>. Measured networks get a beam line, with ↑ being the way you faced when you started.</p>
   </section>
 
   <section>
     <div class="err-box" id="err"></div>
+
+    <div class="card upd" id="upd">
+      <h3 id="updTitle">⬆ Update available</h3>
+      <p id="updNotes"></p>
+      <div class="bar" id="updBar"><b></b></div>
+      <p class="hint" id="updStatus"></p>
+      <div class="brow">
+        <button id="updLater">Later</button>
+        <button id="updGo" class="primary">⬇ Update now</button>
+      </div>
+    </div>
 
     <div class="card track" id="track">
       <div class="track-top">
@@ -99,7 +132,21 @@ button.on{background:var(--phos-d);color:#02140a;border-color:var(--phos)}
       <div class="trend" id="tTrend"></div>
       <div class="meter"><b id="tBar"></b></div>
       <canvas id="spark"></canvas>
-      <p class="hint">Walk slowly and watch the number. Closer to 0 = closer to the router. Turn on sound and it beeps faster as you get closer.</p>
+      <p class="hint" id="tHint"></p>
+      <div class="dir" id="tDir"></div>
+      <button class="btn-wide" id="findDir">🧭 Find direction</button>
+    </div>
+
+    <div class="card finder" id="finder">
+      <div class="meta">DIRECTION FINDER</div>
+      <h2 id="fName" style="font-size:16px"></h2>
+      <canvas id="flower"></canvas>
+      <div class="fmsg" id="fMsg"></div>
+      <div class="fsub" id="fSub"></div>
+      <div class="brow">
+        <button id="fClose">Close</button>
+        <button id="fGo" class="primary">Start</button>
+      </div>
     </div>
 
     <div class="card">
@@ -114,6 +161,11 @@ button.on{background:var(--phos-d);color:#02140a;border-color:var(--phos)}
     </div>
   </section>
 </main>
+<footer>
+  <span id="ver">WiFi Radar</span>
+  <button id="checkUpd">Check for updates</button>
+</footer>
+<div class="toast" id="toast"></div>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -132,11 +184,14 @@ const visible = a => (!band || a.band === band) &&
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 // ---------- polling
+let serverNow = 0;
 async function poll() {
   try {
     const r = await fetch('/api/scan', {cache: 'no-store'});
     const data = await r.json();
     aps = data.aps;
+    serverNow = data.now;
+    finderTick();
     $('dot').classList.toggle('err', !!data.error);
     $('status').textContent = `${data.source} · ${aps.length} networks · scan #${data.scans}`;
     $('err').style.display = data.error ? 'block' : 'none';
@@ -146,8 +201,9 @@ async function poll() {
     $('dot').classList.add('err');
     $('status').textContent = 'radar server not reachable';
   }
+  setTimeout(poll, finder && finder.phase === 'hold' ? 400 : 1500);
 }
-setInterval(poll, 1500); poll();
+poll();
 
 // ---------- radar drawing
 function resize() {
@@ -155,6 +211,8 @@ function resize() {
   cv.width = cv.height = w * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   spark.width = spark.clientWidth * dpr; spark.height = 60 * dpr;
   sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (typeof renderTrack === 'function' && aps.length) renderTrack();   // resizing clears canvases
+  if (finder) drawFlower();
 }
 addEventListener('resize', resize); resize();
 
@@ -204,16 +262,25 @@ function draw(t) {
   hits = [];
   for (const a of aps) {
     if (!visible(a)) continue;
-    const r = radiusFor(a.distance, R), rad = (a.angle - 90) * Math.PI / 180;
+    const m = found[a.bssid], ang = m ? m.bearing : a.angle;
+    const r = radiusFor(a.distance, R), rad = (ang - 90) * Math.PI / 180;
     const x = c + Math.cos(rad) * r, y = c + Math.sin(rad) * r;
-    const since = ((sweep - a.angle + 360) % 360) / 360;           // 0 = just swept
+    const since = ((sweep - ang + 360) % 360) / 360;           // 0 = just swept
     const glow = Math.max(0.25, 1 - since * 0.85) * (a.age > 10 ? 0.4 : 1);
     const col = color(a.smooth), isSel = selected === a.bssid;
     const size = 3 + quality(a.smooth) / 25;
+    if (m) {                                   // measured: beam from you to it
+      ctx.globalAlpha = 0.6; ctx.strokeStyle = col; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(c, c); ctx.lineTo(x, y); ctx.stroke();
+    }
     ctx.globalAlpha = glow;
     ctx.shadowColor = col; ctx.shadowBlur = 14 * glow;
     ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, size, 0, 7); ctx.fill();
     ctx.shadowBlur = 0;
+    if (a.connected) {
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(x, y, size + 3, 0, 7); ctx.stroke();
+    }
     if (isSel) {
       const pr = size + 6 + (t / 120 % 10);
       ctx.globalAlpha = 1 - (t / 120 % 10) / 10;
@@ -261,8 +328,8 @@ function renderList() {
     <div class="row ${selected === a.bssid ? 'sel' : ''}" data-b="${esc(a.bssid)}">
       ${bars(a.smooth)}
       <div style="min-width:0">
-        <div class="name ${a.ssid ? '' : 'hidden'}">${esc(a.ssid || 'Hidden network')}</div>
-        <div class="meta">${esc(a.bssid)} · ch ${a.channel ?? '?'} · ${esc(a.band)}${a.security ? ' · ' + esc(a.security) : ''}</div>
+        <div class="name ${a.ssid ? '' : 'hidden'}">${a.connected ? '● ' : ''}${esc(a.ssid || 'Hidden network')}</div>
+        <div class="meta">${a.connected ? 'CONNECTED · ' : ''}${esc(a.bssid)} · ch ${a.channel ?? '?'} · ${esc(a.band)}${a.security ? ' · ' + esc(a.security) : ''}</div>
       </div>
       <div class="rssi" style="color:${color(a.smooth)}">${a.rssi} dBm<small>~${a.distance} m</small></div>
     </div>`).join('') : '<div class="empty">No networks found yet…</div>';
@@ -272,7 +339,11 @@ $('q').addEventListener('input', e => { filter = e.target.value.trim().toLowerCa
 $('band').addEventListener('change', e => { band = e.target.value; renderList(); });
 
 // ---------- tracker
-function select(b) { selected = selected === b ? null : b; renderList(); renderTrack(); }
+function select(b) {
+  selected = selected === b ? null : b;
+  if (finder && finder.bssid !== selected) closeFinder();
+  renderList(); renderTrack();
+}
 $('close').onclick = () => select(selected);
 $('sound').onclick = () => {
   soundOn = !soundOn;
@@ -310,6 +381,14 @@ function renderTrack() {
     h.forEach((v, i) => { const x = i / 39 * W, y = H - (Math.max(-100, Math.min(-30, v)) + 100) / 70 * H; i ? sctx.lineTo(x, y) : sctx.moveTo(x, y); });
     sctx.stroke();
   }
+
+  $('tHint').textContent = a.live
+    ? "Live: you're connected to this network, so the reading updates every second. Walk slowly; the closer the number is to 0, the closer you are."
+    : 'Updates with each scan (every few seconds). Walk slowly; the closer the number is to 0, the closer you are. Turn on sound and it beeps faster as you get closer.';
+  const m = found[a.bssid];
+  $('tDir').style.display = m ? 'block' : 'none';
+  if (m) $('tDir').textContent = '🧭 ' + relText(m.bearing) + ' (' + m.conf + ' confidence)';
+  $('findDir').textContent = m ? '🧭 Find direction again' : '🧭 Find direction';
 }
 
 // Geiger-style beeps: faster & higher as signal gets stronger
@@ -325,6 +404,215 @@ function beep(t) {
   g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.08);
   o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + 0.09);
 }
+
+// ---------- direction finder (guided, relative to where you start)
+// Your body absorbs WiFi, so the signal is strongest when you FACE the router.
+// No compass on a computer: you turn 45° per step yourself, and the answer is
+// relative to the way you faced at the start. Each step waits for a reading
+// measured AFTER you turned, so old readings can't be stamped on the wrong direction.
+const BINS = 8, STEP_DEG = 360 / BINS;
+let finder = null;            // {bssid, step, vals[], phase: ready|turn|hold|done, holdSince, holdWall}
+const found = {};             // bssid -> {bearing, conf}
+
+function relText(b) {
+  const d = ((b + 540) % 360) - 180, n = Math.round(Math.abs(d));
+  if (Math.abs(d) <= 20) return '▲ Straight ahead of where you started';
+  if (Math.abs(d) >= 160) return '▼ Behind where you started';
+  return d > 0 ? `↻ ${n}° to the RIGHT of where you started` : `↺ ${n}° to the LEFT of where you started`;
+}
+
+function finderResult(vals) {
+  const pts = vals.map((v, i) => v == null ? null : [i * STEP_DEG, v]).filter(Boolean);
+  if (pts.length < BINS / 2) return null;
+  const max = Math.max(...pts.map(p => p[1])), min = Math.min(...pts.map(p => p[1]));
+  let x = 0, y = 0;
+  for (const [deg, v] of pts) {
+    if (v < max - 6) continue;                          // only the strong lobe
+    const w = 10 ** ((v - max) / 10), r = deg * Math.PI / 180;
+    x += w * Math.cos(r); y += w * Math.sin(r);
+  }
+  const bearing = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360, spread = max - min;
+  const conf = spread >= 8 && pts.length >= BINS - 2 ? 'HIGH' : spread >= 4 ? 'MEDIUM' : 'LOW';
+  return {bearing, spread, conf};
+}
+
+function startFinder() {
+  const a = aps.find(x => x.bssid === selected);
+  if (!a) return;
+  finder = {bssid: a.bssid, step: 0, vals: Array(BINS).fill(null), phase: 'ready', live: a.live};
+  $('finder').classList.add('show');
+  $('fName').textContent = a.ssid || 'Hidden network';
+  renderFinder();
+  $('finder').scrollIntoView({behavior: 'smooth', block: 'nearest'});
+}
+function closeFinder() { finder = null; $('finder').classList.remove('show'); }
+
+function finderGo() {
+  if (!finder) return;
+  if (finder.phase === 'done') return startFinder();
+  if (finder.phase === 'ready' || finder.phase === 'turn') {
+    finder.phase = 'hold';
+    finder.holdSince = serverNow;          // server clock: works when viewed from a phone too
+    finder.holdWall = performance.now();
+    renderFinder();
+  }
+}
+
+function finderTick() {
+  if (!finder || finder.phase !== 'hold') return;
+  const a = aps.find(x => x.bssid === finder.bssid);
+  if (a && a.sampleTime > finder.holdSince + 0.3) {     // fresh reading taken after you turned
+    finder.vals[finder.step] = a.rssi;
+    finder.step++;
+    try { navigator.vibrate && navigator.vibrate(30); } catch (e) {}
+    click();
+    if (finder.step >= BINS) finishFinder(); else finder.phase = 'turn';
+  }
+  renderFinder();
+}
+
+function finishFinder() {
+  const res = finderResult(finder.vals);
+  if (!res) { $('fSub').textContent = `Do at least ${BINS / 2} directions first.`; return; }
+  finder.phase = 'done'; finder.res = res;
+  found[finder.bssid] = {bearing: res.bearing, conf: res.conf};
+  renderFinder(); renderTrack();
+}
+
+function click() {
+  if (!audio) return;
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.frequency.value = 1400; g.gain.setValueAtTime(0.12, audio.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.05);
+  o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + 0.06);
+}
+
+function renderFinder() {
+  if (!finder) return;
+  const f = finder, step = `${Math.min(f.step + 1, BINS)}/${BINS}`;
+  const how = 'Hold the laptop in front of you, screen facing you, and turn your whole body. Your body blocks WiFi, so the signal is strongest when you face the router.';
+  const slow = f.live ? '' : " This network isn't read live, so each step waits for the next scan (a few seconds). Your connected network is faster and more accurate.";
+  $('fGo').disabled = f.phase === 'hold';
+  if (f.phase === 'ready') {
+    $('fMsg').textContent = 'FACE ANY DIRECTION';
+    $('fSub').textContent = 'This will be "straight ahead". ' + how + slow;
+    $('fGo').textContent = "I'm ready";
+  } else if (f.phase === 'turn') {
+    $('fMsg').textContent = `↻ TURN 45° RIGHT  ·  ${step}`;
+    $('fSub').textContent = 'Turn an eighth of a circle to your right (the white wedge), then click. ' + how;
+    $('fGo').textContent = "I'm facing it";
+  } else if (f.phase === 'hold') {
+    const waited = (performance.now() - f.holdWall) / 1000;
+    $('fMsg').textContent = `✋ HOLD STILL…  ${step}`;
+    $('fSub').textContent = waited > 12
+      ? 'Still waiting for a fresh reading. Is the radar still scanning? (status at the top)'
+      : 'Waiting for a reading taken now that you have turned.' + slow;
+  } else {
+    const r = f.res;
+    $('fMsg').textContent = relText(r.bearing).toUpperCase();
+    $('fSub').textContent = `Confidence ${r.conf} (signal changed ${r.spread.toFixed(0)} dB as you turned). ` +
+      (r.conf === 'LOW' ? 'Barely any change: try again away from walls and big metal objects. ' : '') +
+      'Face your starting direction, turn that way and walk; watch the dBm climb. Sweep again after a few metres.';
+    $('fGo').textContent = 'Sweep again';
+  }
+  drawFlower();
+}
+
+function drawFlower() {
+  const el = $('flower'), dpr = devicePixelRatio || 1, W = el.clientWidth;
+  if (!W) return;
+  if (el.width !== Math.round(W * dpr)) { el.width = el.height = W * dpr; }
+  const g = el.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const c = W / 2, R = c - 18, f = finder;
+  g.clearRect(0, 0, W, W);
+  g.strokeStyle = 'rgba(77,255,143,.25)'; g.lineWidth = 1;
+  g.beginPath(); g.arc(c, c, R, 0, 7); g.stroke();
+  const half = STEP_DEG / 2 * Math.PI / 180;
+  for (let i = 0; i < BINS; i++) {
+    const mid = (i * STEP_DEG - 90) * Math.PI / 180, v = f.vals[i];
+    const r = v == null ? R : R * (0.22 + 0.78 * quality(v) / 100);
+    g.beginPath(); g.moveTo(c, c); g.arc(c, c, r, mid - half + 0.03, mid + half - 0.03); g.closePath();
+    g.fillStyle = v == null ? 'rgba(77,255,143,.06)' : color(v) + 'b0'; g.fill();
+    if ((f.phase === 'turn' || f.phase === 'hold' || f.phase === 'ready') && i === f.step) {
+      g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(c, c); g.arc(c, c, R, mid - half + 0.03, mid + half - 0.03); g.closePath(); g.stroke();
+    }
+  }
+  g.fillStyle = '#d9ffe6'; g.font = '11px ui-monospace,monospace'; g.textAlign = 'center';
+  g.fillText('START ↑', c, 11);
+  if (f.phase === 'done') {                      // arrow toward the router
+    const a = (f.res.bearing - 90) * Math.PI / 180, ux = Math.cos(a), uy = Math.sin(a);
+    const tx = c + ux * R * 0.95, ty = c + uy * R * 0.95;
+    g.strokeStyle = '#fff'; g.lineWidth = 5; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(c - ux * R * 0.25, c - uy * R * 0.25); g.lineTo(tx, ty); g.stroke();
+    g.fillStyle = '#fff'; g.beginPath();
+    g.moveTo(tx + ux * 10, ty + uy * 10);
+    g.lineTo(tx - ux * 12 - uy * 11, ty - uy * 12 + ux * 11);
+    g.lineTo(tx - ux * 12 + uy * 11, ty - uy * 12 - ux * 11); g.closePath(); g.fill();
+  }
+  g.fillStyle = '#04120a'; g.beginPath(); g.arc(c, c, 16, 0, 7); g.fill();
+  g.strokeStyle = 'rgba(77,255,143,.5)'; g.lineWidth = 1; g.stroke();
+  if (f.phase === 'hold') {                      // spinner while waiting for the reading
+    const t = performance.now() / 300;
+    g.strokeStyle = '#4dff8f'; g.lineWidth = 4;
+    g.beginPath(); g.arc(c, c, 20, t, t + 1.8); g.stroke();
+  }
+  g.fillStyle = '#d9ffe6'; g.font = '10px ui-monospace,monospace'; g.fillText('YOU', c, c + 4);
+}
+(function spin() { if (finder && finder.phase === 'hold') drawFlower(); requestAnimationFrame(spin); })();
+
+$('findDir').onclick = () => { if (!audio) try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} startFinder(); };
+$('fGo').onclick = finderGo;
+$('fClose').onclick = closeFinder;
+
+// ---------- over-the-air updates
+let myVersion = null, updating = false;
+function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; setTimeout(() => t.style.display = 'none', 5000); }
+
+async function version(check) {
+  try {
+    const v = await (await fetch('/api/version' + (check ? '?check=1' : ''), {cache: 'no-store'})).json();
+    if (myVersion !== null && v.version !== myVersion) return location.reload();   // new version is running
+    myVersion = v.version;
+    $('ver').textContent = `WiFi Radar for PC · ${v.versionName}`;
+    const prev = +(store('radarVersion') || 0);
+    if (prev && v.version > prev) { toast(`✓ Updated to ${v.versionName}`); $('ver').textContent += ' · just updated ✓'; }
+    if (v.version) store('radarVersion', String(v.version));
+    showUpdate(v);
+    return v;
+  } catch (e) { return null; }
+}
+
+function showUpdate(v) {
+  const u = v.update;
+  $('upd').classList.toggle('show', !!u && store('radarDismiss') !== String(u && u.version) || updating);
+  if (u) {
+    $('updTitle').textContent = `⬆ Update available: build ${u.version}`;
+    $('updNotes').textContent = u.notes || 'A newer version of WiFi Radar is ready.';
+  }
+  $('updBar').style.display = updating ? 'block' : 'none';
+  $('updGo').disabled = updating;
+  $('updStatus').textContent = v.state === 'error' && v.error ? v.error
+    : updating ? (v.state === 'restarting' ? 'Restarting with the new version…' : 'Downloading…') : '';
+  if (v.state === 'error') updating = false;
+}
+
+$('updGo').onclick = async () => {
+  updating = true; showUpdate({update: null, state: 'downloading'});
+  try { await fetch('/api/update', {method: 'POST'}); } catch (e) {}
+  const t = setInterval(async () => { const v = await version(false); if (v && v.state === 'error') clearInterval(t); }, 1500);
+};
+$('updLater').onclick = () => { const v = $('updTitle').textContent.match(/\d+/); if (v) store('radarDismiss', v[0]); $('upd').classList.remove('show'); };
+$('checkUpd').onclick = async () => {
+  $('checkUpd').textContent = 'Checking…'; $('checkUpd').disabled = true;
+  store('radarDismiss', '');
+  const v = await version(true);
+  $('checkUpd').disabled = false;
+  $('checkUpd').textContent = !v || v.state === 'error' ? 'Offline? Try again' : v.update ? 'Check for updates' : 'Up to date ✓';
+};
+version(false);
+setInterval(() => version(false), 60000);
 </script>
 </body>
 </html>

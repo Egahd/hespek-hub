@@ -1,0 +1,65 @@
+name: Build WiFi Radar (PC)
+
+# Every change to the PC radar is tested, stamped with a build number and
+# published to the "wifi-radar-pc-latest" release. radar.py checks that
+# release's version.json and can update itself in place.
+on:
+  push:
+    paths:
+      - "wifi-radar/radar.py"
+      - "wifi-radar/index.html"
+      - "wifi-radar/test_radar.py"
+      - ".github/workflows/wifi-radar-pc.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wifi-radar-pc-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: wifi-radar
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test
+        run: python -m unittest -v test_radar
+      - name: Stamp version
+        run: |
+          BUILD=$GITHUB_RUN_NUMBER
+          mkdir -p dist
+          python3 - "$BUILD" "$(git log -1 --pretty=%s)" <<'PY'
+          import json, re, sys
+          build, notes = int(sys.argv[1]), sys.argv[2]
+          src = open("radar.py", encoding="utf-8").read()
+          src, n = re.subn(r"(?m)^VERSION = 0  # stamped", f"VERSION = {build}  # stamped", src)
+          assert n == 1, "version line not found"
+          compile(src, "radar.py", "exec")
+          open("dist/radar.py", "w", encoding="utf-8", newline="\n").write(src)
+          json.dump({"version": build, "versionName": f"build {build}", "notes": notes},
+                    open("dist/version.json", "w"))
+          PY
+          cp index.html dist/index.html
+          cat dist/version.json
+      - name: Publish to "wifi-radar-pc-latest" release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: wifi-radar-pc-latest
+          name: WiFi Radar for PC (latest build)
+          prerelease: true
+          files: |
+            wifi-radar/dist/radar.py
+            wifi-radar/dist/index.html
+            wifi-radar/dist/version.json
+          body: |
+            Latest build of **WiFi Radar for PC** from `${{ github.ref_name }}` (${{ github.sha }}).
+            Download `radar.py` and `index.html` into the same folder and run `python radar.py`.
+            After that it updates itself: click **Check for updates** at the bottom of the radar page.
