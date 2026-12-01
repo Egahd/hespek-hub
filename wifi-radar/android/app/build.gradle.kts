@@ -11,8 +11,27 @@ android {
         applicationId = "com.hespek.wifiradar"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2"
+        // CI passes an ever-increasing build number so the in-app updater knows what's newer.
+        val build = System.getenv("RADAR_VERSION_CODE")?.toIntOrNull()
+        versionCode = build ?: 3
+        versionName = if (build != null) "1.3.$build" else "1.2-local"
+    }
+
+    buildFeatures { buildConfig = true }
+
+    // CI signs with the same permanent key as Present (repo secrets), so every new
+    // build installs over the last one. Local builds fall back to the debug key.
+    val keystorePath = System.getenv("SIGNING_KEYSTORE")
+    signingConfigs {
+        create("hespek") {
+            if (keystorePath != null) {
+                storeFile = file(keystorePath)
+                storeType = "PKCS12"
+                storePassword = System.getenv("SIGNING_PASSWORD")
+                keyAlias = System.getenv("SIGNING_ALIAS") ?: "present"
+                keyPassword = System.getenv("SIGNING_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -20,8 +39,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            // Signed with the debug key so it can be sideloaded straight away.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (keystorePath != null) signingConfigs.getByName("hespek")
+            else signingConfigs.getByName("debug")
         }
     }
 

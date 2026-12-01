@@ -179,6 +179,30 @@ class AppTest {
     }
 
     @Test
+    fun updaterComparesVersions() {
+        val json = """{"versionCode": 7, "versionName": "1.3.7", "notes": "Faster scans"}"""
+        val info = Updater.parse(json, currentCode = 3)!!
+        assertEquals(7, info.code); assertEquals("1.3.7", info.name); assertEquals("Faster scans", info.notes)
+        assertEquals(null, Updater.parse(json, currentCode = 7))
+        assertEquals(null, Updater.parse(json, currentCode = 9))
+    }
+
+    @Test
+    fun updateCardShows() {
+        val app = RuntimeEnvironment.getApplication()
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.NEARBY_WIFI_DEVICES)
+        shadowOf(app.getSystemService(Context.LOCATION_SERVICE) as LocationManager).setLocationEnabled(true)
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        activity.showUpdate(Updater.Info(7, "1.3.7", "Direction finder is more accurate near walls"))
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.updCard).visibility)
+        assertTrue(activity.findViewById<TextView>(R.id.updTitle).text.contains("1.3.7"))
+        assertTrue(activity.findViewById<TextView>(R.id.version).text.startsWith("WiFi Radar v"))
+        shot(activity, "android-update.png")
+    }
+
+    @Test
     fun scanPacing() {
         assertEquals(31_000L, scanInterval(throttleOn = true, fast = false))
         assertEquals(31_000L, scanInterval(throttleOn = true, fast = true))   // never burst past the limit

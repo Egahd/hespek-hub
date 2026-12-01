@@ -1,0 +1,72 @@
+name: Build WiFi Radar (Android)
+
+# Every change to the Android app is tested, built, signed with the permanent
+# key (same secrets as Present) and published to the "wifi-radar-latest"
+# release. The app checks that release's version.json for over-the-air updates.
+on:
+  push:
+    paths:
+      - "wifi-radar/android/**"
+      - ".github/workflows/wifi-radar.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wifi-radar-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: wifi-radar/android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Load signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.PRESENT_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::PRESENT_KEYSTORE_B64 secret is missing. Not publishing: an APK signed with a throwaway key couldn't update over the installed app."
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/hespek.p12"
+          echo "SIGNING_KEYSTORE=$RUNNER_TEMP/hespek.p12" >> "$GITHUB_ENV"
+      - name: Test and build
+        env:
+          SIGNING_PASSWORD: ${{ secrets.PRESENT_KEYSTORE_PASSWORD }}
+        run: |
+          # Ever-increasing build number so the in-app updater knows what's newer.
+          export RADAR_VERSION_CODE=$((GITHUB_RUN_NUMBER + 3))
+          chmod +x gradlew
+          ./gradlew --no-daemon testDebugUnitTest assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk WiFiRadar.apk
+          NOTES=$(git log -1 --pretty=%s)
+          python3 -c 'import json,os,sys; c=int(os.environ["RADAR_VERSION_CODE"]); json.dump({"versionCode": c, "versionName": "1.3.%d" % c, "notes": sys.argv[1]}, open("version.json","w"))' "$NOTES"
+          cat version.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WiFiRadar-apk
+          path: |
+            wifi-radar/android/WiFiRadar.apk
+            wifi-radar/android/version.json
+      - name: Publish to "wifi-radar-latest" release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: wifi-radar-latest
+          name: WiFi Radar (latest build)
+          prerelease: true
+          files: |
+            wifi-radar/android/WiFiRadar.apk
+            wifi-radar/android/version.json
+          body: |
+            Latest build of **WiFi Radar** from `${{ github.ref_name }}` (${{ github.sha }}).
+            Install `WiFiRadar.apk` once; after that the app updates itself (Check for updates at the bottom of the app).

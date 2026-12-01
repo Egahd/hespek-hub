@@ -135,6 +135,7 @@ class MainActivity : Activity(), SensorEventListener {
         findDir.setOnClickListener { startSweep() }
         sweepDone.setOnClickListener { if (sweepActive) finishSweep() else startSweep() }
         findViewById<Button>(R.id.sweepCancel).setOnClickListener { closeSweep() }
+        setupUpdates()
 
         applyInsets()
 
@@ -157,6 +158,10 @@ class MainActivity : Activity(), SensorEventListener {
         super.onResume()
         if (hasPermissions()) startScanning() else requestPermissions(neededPermissions(), REQ)
         rotationSensor?.let { sensors?.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+        Updater.lastError(this)?.let { err ->
+            if (update != null && !installing) updStatus("Last install didn't finish: $err", browser = true)
+        }
+        if (update == null && Updater.dueForAutoCheck(this)) checkForUpdate(manual = false)
     }
 
     override fun onPause() {
@@ -624,6 +629,93 @@ class MainActivity : Activity(), SensorEventListener {
             }
             ui.postDelayed(this, delay)
         }
+    }
+
+    // ------------------------------------------------------------ over-the-air updates
+
+    private var update: Updater.Info? = null
+    private var installing = false
+    private lateinit var updCard: View
+    private lateinit var updGo: Button
+    private lateinit var checkBtn: Button
+
+    private fun setupUpdates() {
+        updCard = findViewById(R.id.updCard)
+        updGo = findViewById(R.id.updGo)
+        checkBtn = findViewById(R.id.checkUpd)
+        findViewById<TextView>(R.id.version).text = "WiFi Radar v${BuildConfig.VERSION_NAME}"
+        findViewById<ProgressBar>(R.id.updProgress).progressTintList = ColorStateList.valueOf(getColor(R.color.phos))
+        checkBtn.setOnClickListener { checkForUpdate(manual = true) }
+        findViewById<Button>(R.id.updLater).setOnClickListener { updCard.visibility = View.GONE }
+        updGo.setOnClickListener { startUpdate() }
+    }
+
+    private fun checkForUpdate(manual: Boolean) {
+        checkBtn.isEnabled = false
+        checkBtn.text = "Checking…"
+        Thread {
+            val result = runCatching { Updater.checkBlocking() }
+            ui.post {
+                checkBtn.isEnabled = true
+                checkBtn.text = "Check for updates"
+                result.onSuccess { info ->
+                    if (info != null) showUpdate(info)
+                    else if (manual) checkBtn.text = "Up to date ✓"
+                }.onFailure {
+                    if (manual) checkBtn.text = "Offline? Try again"
+                }
+            }
+        }.start()
+    }
+
+    internal fun showUpdate(info: Updater.Info) {
+        update = info
+        updCard.visibility = View.VISIBLE
+        findViewById<TextView>(R.id.updTitle).text = "⬆ Update available: v${info.name.ifBlank { info.code.toString() }}"
+        findViewById<TextView>(R.id.updNotes).text = info.notes.ifBlank { "A newer version of WiFi Radar is ready." }
+        updGo.text = "⬇ Update now"
+        findViewById<View>(R.id.updStatus).visibility = View.GONE
+    }
+
+    private fun updStatus(msg: String, browser: Boolean = false) {
+        val t = findViewById<TextView>(R.id.updStatus)
+        t.text = msg
+        t.visibility = View.VISIBLE
+        if (browser) {
+            updGo.text = "Download in browser"
+            updGo.setOnClickListener { runCatching { startActivity(Updater.browserIntent()) } }
+        }
+    }
+
+    private fun startUpdate() {
+        val info = update ?: return
+        if (installing) return
+        if (!Updater.canInstall(this)) {
+            updStatus("Allow WiFi Radar to install updates (one-time), then come back and tap Update now.")
+            runCatching { startActivity(Updater.allowInstallIntent(this)) }
+            return
+        }
+        installing = true
+        updGo.isEnabled = false
+        val bar = findViewById<ProgressBar>(R.id.updProgress)
+        bar.visibility = View.VISIBLE
+        bar.progress = 0
+        updStatus("Downloading…")
+        Thread {
+            val result = runCatching {
+                Updater.installBlocking(this, info.code) { p -> ui.post { bar.progress = (p * 100).toInt() } }
+            }
+            ui.post {
+                installing = false
+                updGo.isEnabled = true
+                bar.visibility = View.GONE
+                result.onSuccess { updStatus("Installing… confirm on Android's screen if it asks.") }
+                    .onFailure { e ->
+                        updGo.setOnClickListener { startUpdate() }
+                        updStatus("Couldn't update in the app (${e.message ?: "network error"}). You can download it in your browser instead.", browser = true)
+                    }
+            }
+        }.start()
     }
 
     companion object { private const val REQ = 42 }
