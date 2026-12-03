@@ -23,7 +23,7 @@ Your browser opens at http://localhost:8765.
 |---|---|
 | Windows | `netsh wlan` (built in). Also asks Windows for a fresh scan each round, and reads your connected network live every second. |
 | Linux   | `nmcli` (NetworkManager), plus `/proc/net/wireless` for a live reading of your connected network every second |
-| macOS   | `system_profiler` (may hide names unless Location Services is allowed for Terminal; no live reading) |
+| macOS   | CoreWLAN through `osascript` (built in), with a live reading of the connected network; names may show as "hidden" unless Location Services is allowed for Terminal |
 
 ### View it on your phone
 ```bash
