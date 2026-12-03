@@ -11,7 +11,7 @@ Then open http://localhost:8765 (it opens automatically).
 Standard library only. Scanning uses:
     Windows : netsh wlan (+ the WLAN API to request fresh scans)
     Linux   : nmcli (NetworkManager) + /proc/net/wireless for live signal
-    macOS   : system_profiler SPAirPortDataType -json
+    macOS   : CoreWLAN via osascript (system_profiler as a fallback)
 
 Updates itself from the repo's "wifi-radar-pc-latest" GitHub release.
 """
@@ -282,7 +282,89 @@ def live_linux():
         return None
 
 
+# macOS: ask CoreWLAN directly through JavaScript for Automation (built into
+# osascript, nothing to install). system_profiler only reports the signal of the
+# network you're connected to on recent macOS, so it's just the fallback.
+MAC_SCAN_JS = r"""
+ObjC.import('CoreWLAN');
+var iface = $.CWWiFiClient.sharedWiFiClient.interface;
+function s(v) { v = ObjC.unwrap(v); return v ? String(v) : ''; }
+function ch(c) { try { return c.channelNumber; } catch (e) { return null; } }
+var cur = {ssid: s(iface.ssid), bssid: s(iface.bssid), rssi: iface.rssiValue, channel: ch(iface.wlanChannel)};
+var out = {current: cur, nets: []};
+if (MODE === 'scan') {
+  var SEC = [[0,'Open'],[1,'WEP'],[2,'WPA'],[3,'WPA/WPA2'],[4,'WPA2'],[5,'WPA2'],[6,'WEP'],
+             [7,'WPA-Ent'],[8,'WPA-Ent'],[9,'WPA2-Ent'],[10,'WPA2-Ent'],[11,'WPA3'],[12,'WPA3-Ent'],[13,'WPA2/WPA3']];
+  var set = iface.scanForNetworksWithNameError(null, null);
+  var arr = set.allObjects;
+  for (var i = 0; i < arr.count; i++) {
+    var n = arr.objectAtIndex(i), sec = '';
+    for (var j = SEC.length - 1; j >= 0; j--) {
+      try { if (n.supportsSecurity(SEC[j][0])) { sec = SEC[j][1]; break; } } catch (e) {}
+    }
+    out.nets.push({ssid: s(n.ssid), bssid: s(n.bssid), rssi: n.rssiValue, channel: ch(n.wlanChannel), security: sec});
+  }
+}
+JSON.stringify(out);
+"""
+
+
+def corewlan(mode, timeout=30):
+    out = run(["osascript", "-l", "JavaScript", "-e", f"var MODE = '{mode}';" + MAC_SCAN_JS], timeout=timeout)
+    return json.loads(out or "{}")
+
+
+def parse_corewlan(data):
+    """Turn the CoreWLAN JSON into scan results. Without Location access macOS
+    hides names and BSSIDs, so those networks get a pseudo id from their channel."""
+    cur = data.get("current") or {}
+    nets, rank = [], {}
+    raw = sorted((n for n in data.get("nets", []) if isinstance(n.get("rssi"), int) and n["rssi"] < 0),
+                 key=lambda n: -n["rssi"])
+    # which scanned network is the one we're connected to
+    conn = None
+    if cur.get("bssid"):
+        conn = next((n for n in raw if n.get("bssid") == cur["bssid"]), None)
+    if conn is None and cur.get("ssid"):
+        conn = next((n for n in raw if n.get("ssid") == cur["ssid"] and n.get("channel") == cur.get("channel")), None)
+    if conn is None and cur.get("channel") and isinstance(cur.get("rssi"), int) and cur["rssi"] < 0:
+        same = [n for n in raw if n.get("channel") == cur["channel"]]
+        conn = min(same, key=lambda n: abs(n["rssi"] - cur["rssi"]), default=None)
+    for n in raw:
+        ssid, chn = n.get("ssid") or "", n.get("channel")
+        if n.get("bssid"):
+            key = n["bssid"]
+        elif ssid:
+            key = "mac-" + hashlib.md5((ssid + str(chn)).encode()).hexdigest()[:10]
+        else:
+            rank[chn] = rank.get(chn, 0) + 1
+            key = f"mac-ch{chn}-{rank[chn]}"
+        if n is conn and not ssid:
+            ssid = cur.get("ssid", "")
+        nets.append({"ssid": ssid, "bssid": key, "rssi": n["rssi"], "channel": chn,
+                     "security": n.get("security", ""), "connected": n is conn})
+    return nets
+
+
 def scan_macos():
+    try:
+        nets = parse_corewlan(corewlan("scan"))
+        if nets:
+            return nets
+    except Exception:
+        pass
+    return scan_macos_profiler()
+
+
+def live_macos():
+    cur = corewlan("live", timeout=5).get("current") or {}
+    rssi = cur.get("rssi")
+    if not isinstance(rssi, int) or rssi >= 0:
+        return None
+    return cur.get("bssid") or None, rssi, cur.get("ssid") or None
+
+
+def scan_macos_profiler():
     out = run(["system_profiler", "SPAirPortDataType", "-json"], timeout=40)
     data = json.loads(out or "{}")
     nets = []
@@ -367,13 +449,14 @@ class Radar:
         self.connected = None  # bssid of the network this computer is connected to
         sysname = platform.system()
         self.source = "demo" if demo else {"Windows": "netsh", "Linux": "nmcli",
-                                           "Darwin": "system_profiler"}.get(sysname, sysname)
+                                           "Darwin": "CoreWLAN"}.get(sysname, sysname)
         self.scanner = (self.demo.scan if demo else
                         {"Windows": scan_windows, "Linux": scan_linux,
                          "Darwin": scan_macos}.get(sysname))
         # live (every second) reading of the connected network, where the OS offers one
         self.live = (self.demo.live if demo else
-                     {"Windows": live_windows, "Linux": live_linux}.get(sysname))
+                     {"Windows": live_windows, "Linux": live_linux,
+                      "Darwin": live_macos}.get(sysname))
 
     def loop(self):
         while True:

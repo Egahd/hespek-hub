@@ -70,6 +70,29 @@ class Parsers(unittest.TestCase):
         self.assertEqual(nets[1]["ssid"], "Cafe:Free")
         self.assertEqual(nets[0]["freq"], 5180)
 
+    def test_corewlan_hidden_names(self):
+        # macOS without Location access: no names/BSSIDs, connected one matched by channel + signal
+        data = {"current": {"ssid": "", "bssid": "", "rssi": -48, "channel": 36},
+                "nets": [{"ssid": "", "bssid": "", "rssi": -47, "channel": 36, "security": "WPA2"},
+                         {"ssid": "", "bssid": "", "rssi": -80, "channel": 36, "security": "WPA2"},
+                         {"ssid": "", "bssid": "", "rssi": -70, "channel": 6, "security": "Open"},
+                         {"ssid": "Cafe", "bssid": "", "rssi": -60, "channel": 11, "security": "WPA3"},
+                         {"ssid": "", "bssid": "", "rssi": 0, "channel": 1}]}
+        nets = radar.parse_corewlan(data)
+        self.assertEqual(len(nets), 4)
+        self.assertEqual(len({n["bssid"] for n in nets}), 4)
+        conn = [n for n in nets if n["connected"]]
+        self.assertEqual(len(conn), 1)
+        self.assertEqual(conn[0]["rssi"], -47)
+        self.assertEqual(next(n for n in nets if n["ssid"] == "Cafe")["security"], "WPA3")
+
+    def test_corewlan_with_bssids(self):
+        data = {"current": {"ssid": "Home", "bssid": "aa:bb", "rssi": -50, "channel": 6},
+                "nets": [{"ssid": "Home", "bssid": "aa:bb", "rssi": -52, "channel": 6},
+                         {"ssid": "Other", "bssid": "cc:dd", "rssi": -51, "channel": 6}]}
+        nets = radar.parse_corewlan(data)
+        self.assertEqual([n["bssid"] for n in nets if n["connected"]], ["aa:bb"])
+
     def test_proc_wireless(self):
         self.assertEqual(radar.parse_proc_wireless(PROC_WIRELESS), (None, -50, None))
         self.assertEqual(radar.parse_proc_wireless(PROC_WIRELESS.replace("-50.", "206.")), (None, -50, None))
