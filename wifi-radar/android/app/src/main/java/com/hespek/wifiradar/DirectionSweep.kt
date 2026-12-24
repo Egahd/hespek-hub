@@ -75,10 +75,10 @@ fun turnText(target: Float, heading: Float): String {
     val d = angleDiff(target, heading)
     val n = abs(d).roundToInt()
     return when {
-        abs(d) <= 20 -> "▲ STRAIGHT AHEAD"
-        abs(d) >= 160 -> "▼ BEHIND YOU, TURN AROUND"
-        d > 0 -> "↻ TURN RIGHT $n°"
-        else -> "↺ TURN LEFT $n°"
+        abs(d) <= 20 -> "▲ Straight ahead"
+        abs(d) >= 160 -> "▼ Behind you: turn around"
+        d > 0 -> "↻ Turn right $n°"
+        else -> "↺ Turn left $n°"
     }
 }
 

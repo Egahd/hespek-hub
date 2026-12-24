@@ -72,11 +72,13 @@ class AppTest {
         repeat(4) { ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS) }
 
         val list = activity.findViewById<LinearLayout>(R.id.list)
-        assertEquals(6, list.childCount)
+        val rows = (0 until list.childCount).map { list.getChildAt(it) }.filter { it.tag == "row" }
+        assertEquals(6, rows.size)
+        assertEquals("divider", list.getChildAt(1).tag)              // connected network pinned on top
         assertTrue(activity.findViewById<TextView>(R.id.status).text.startsWith("6 networks"))
 
         // tap the connected network -> tracker opens with live readings
-        (0 until list.childCount).map { list.getChildAt(it) }
+        rows
             .first { v -> (v as LinearLayout).let { ((it.getChildAt(1) as LinearLayout).getChildAt(0) as TextView).text.contains("HomeNet") && !((it.getChildAt(1) as LinearLayout).getChildAt(0) as TextView).text.contains("5G") } }
             .performClick()
         repeat(5) {
@@ -85,7 +87,7 @@ class AppTest {
         }
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.track).visibility)
         assertEquals("HomeNet", activity.findViewById<TextView>(R.id.tName).text.toString())
-        assertTrue(activity.findViewById<TextView>(R.id.tTrend).text.contains("WARMER"))
+        assertTrue(activity.findViewById<TextView>(R.id.tTrend).text.contains("stronger"))
 
         shot(activity, "android-screenshot.png")
     }
@@ -93,7 +95,7 @@ class AppTest {
     private fun shot(activity: MainActivity, name: String) {
         val root = activity.findViewById<View>(R.id.root)
         val bmp = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
-        Canvas(bmp).apply { drawColor(0xFF04120A.toInt()); root.draw(this) }
+        Canvas(bmp).apply { drawColor(0xFF050F0A.toInt()); root.draw(this) }
         val out = File(System.getProperty("screenshotDir") ?: "build", name)
         out.parentFile?.mkdirs()
         out.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -115,9 +117,9 @@ class AppTest {
             assertTrue("target $target got ${r.bearing}", kotlin.math.abs(angleDiff(r.bearing, target)) <= 15f)
             assertEquals("HIGH", r.confidence)
         }
-        assertEquals("▲ STRAIGHT AHEAD", turnText(10f, 355f))
-        assertEquals("↻ TURN RIGHT 40°", turnText(60f, 20f))
-        assertEquals("↺ TURN LEFT 90°", turnText(270f, 0f))
+        assertEquals("▲ Straight ahead", turnText(10f, 355f))
+        assertEquals("↻ Turn right 40°", turnText(60f, 20f))
+        assertEquals("↺ Turn left 90°", turnText(270f, 0f))
         assertEquals("NE", compassName(50f))
     }
 
@@ -181,10 +183,10 @@ class AppTest {
         ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
         val msg = activity.findViewById<TextView>(R.id.sweepMsg).text.toString()
         println("SWEEP RESULT: $msg | " + activity.findViewById<TextView>(R.id.sweepSub).text)
-        assertTrue(msg, msg.startsWith("↻ TURN RIGHT"))
+        assertTrue(msg, msg.startsWith("↻ Turn right"))
         val deg = Regex("(\\d+)°").find(msg)!!.groupValues[1].toInt()
         assertTrue("turn $deg", deg in 25..55)
-        assertTrue(activity.findViewById<TextView>(R.id.tDir).text.contains("TURN RIGHT"))
+        assertTrue(activity.findViewById<TextView>(R.id.tDir).text.contains("Turn right"))
         shot(activity, "android-direction.png")
     }
 

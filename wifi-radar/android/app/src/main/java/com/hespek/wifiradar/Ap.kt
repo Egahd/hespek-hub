@@ -62,9 +62,18 @@ fun freqToChannel(f: Int): Int? = when {
 fun quality(rssi: Double): Int = ((rssi + 95) * 100 / 65).toInt().coerceIn(0, 100)
 
 fun signalColor(rssi: Double): Int = when {
-    rssi > -60 -> 0xFF4DFF8F.toInt()
-    rssi > -75 -> 0xFFFFD24D.toInt()
-    else -> 0xFFFF6B5A.toInt()
+    rssi > -60 -> 0xFF5CF59A.toInt()
+    rssi > -75 -> 0xFFFFCF5A.toInt()
+    else -> 0xFFFF7A66.toInt()
+}
+
+/** Plain word for a signal level. */
+fun qualityWord(rssi: Double): String = when {
+    rssi > -50 -> "Excellent"
+    rssi > -60 -> "Good"
+    rssi > -70 -> "Fair"
+    rssi > -80 -> "Weak"
+    else -> "Very weak"
 }
 
 /** WiFi gives no bearing, so give every AP a fixed one derived from its MAC. */

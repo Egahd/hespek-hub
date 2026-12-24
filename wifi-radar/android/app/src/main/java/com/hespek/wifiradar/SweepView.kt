@@ -119,7 +119,7 @@ class SweepView(ctx: Context, attrs: AttributeSet?) : View(ctx, attrs) {
         }
 
         // centre (+ hold-still progress ring)
-        fill.color = 0xFF04120A.toInt(); c.drawCircle(cx, cy, 16 * dp, fill)
+        fill.color = 0xFF050F0A.toInt(); c.drawCircle(cx, cy, 16 * dp, fill)
         stroke.color = 0x804DFF8F.toInt(); c.drawCircle(cx, cy, 16 * dp, stroke)
         if (sweeping && hold > 0f) {
             stroke.color = 0xFF4DFF8F.toInt(); stroke.strokeWidth = 4 * dp
@@ -127,7 +127,7 @@ class SweepView(ctx: Context, attrs: AttributeSet?) : View(ctx, attrs) {
             c.drawArc(oval, -90f, 360f * hold.coerceIn(0f, 1f), false, stroke)
             stroke.strokeWidth = dp
         }
-        text.textSize = 10 * dp; text.typeface = Typeface.MONOSPACE; text.color = 0xFFD9FFE6.toInt()
-        c.drawText("YOU", cx, cy + 4 * dp, text)
+        text.textSize = 11 * dp; text.typeface = Typeface.DEFAULT_BOLD; text.color = 0xFFE6F5EC.toInt()
+        c.drawText("You", cx, cy + 4 * dp, text)
     }
 }

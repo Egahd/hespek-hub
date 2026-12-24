@@ -28,6 +28,8 @@ import android.text.Spanned
 import android.text.TextUtils
 import android.text.TextWatcher
 import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -54,6 +56,7 @@ class MainActivity : Activity(), SensorEventListener {
 
     private var selected: String? = null
     private var filter = ""
+    private var sortBy = 0                  // 0 strongest, 1 name, 2 channel
     private var running = false
     private var lastScanRequest = 0L
     private var throttled = false
@@ -101,6 +104,7 @@ class MainActivity : Activity(), SensorEventListener {
 
     private val dp by lazy { resources.displayMetrics.density }
     private val dimColor by lazy { getColor(R.color.dim) }
+    private val dim3Color by lazy { getColor(R.color.dim3) }
     private val inkColor by lazy { getColor(R.color.ink) }
 
     // ------------------------------------------------------------ lifecycle
@@ -145,6 +149,13 @@ class MainActivity : Activity(), SensorEventListener {
 
         findViewById<TextView>(R.id.legend).text = legendText()
         radar.onSelect = { select(it) }
+        radar.onRange = { findViewById<TextView>(R.id.legend).text = legendText() }
+        findViewById<Button>(R.id.sort).setOnClickListener {
+            sortBy = (sortBy + 1) % 3
+            (it as Button).text = arrayOf("Strongest first", "Name", "Channel")[sortBy]
+            render()
+        }
+        findViewById<Button>(R.id.iTrack).setOnClickListener { aps.values.firstOrNull { a -> a.connected }?.let { a -> select(a.bssid) } }
         findViewById<Button>(R.id.close).setOnClickListener { select(null) }
         soundBtn.setOnClickListener { toggleSound() }
         findViewById<EditText>(R.id.filter).addTextChangedListener(object : TextWatcher {
@@ -155,7 +166,7 @@ class MainActivity : Activity(), SensorEventListener {
                 render()
             }
         })
-        tBar.progressBackgroundTintList = ColorStateList.valueOf(0xFF03100A.toInt())
+        tBar.progressBackgroundTintList = ColorStateList.valueOf(getColor(R.color.well))
     }
 
     override fun onResume() {
@@ -339,36 +350,62 @@ class MainActivity : Activity(), SensorEventListener {
 
     private fun render() {
         val shown = aps.values.filter(::visible).sortedByDescending { it.smooth }
-        status.text = "${aps.size} networks · scan every ${everyText()}"
+        status.text = "${aps.size} network${if (aps.size == 1) "" else "s"} · scan every ${everyText()}"
         radar.aps = shown
         radar.selected = selected
         radar.heading = if (shown.any { it.bearing != null }) heading else null
         renderList(shown)
+        renderIdle()
         renderTrack()
         updateSweepText()
     }
 
     private fun renderList(shown: List<Ap>) {
         list.removeAllViews()
+        findViewById<TextView>(R.id.count).text = "${shown.size} network${if (shown.size == 1) "" else "s"}"
+        val perCh = aps.values.mapNotNull { it.channel }.groupingBy { it }.eachCount()
+        val busiest = perCh.maxByOrNull { it.value }
+        findViewById<TextView>(R.id.busy).apply {
+            visibility = if (busiest != null && busiest.value > 2) View.VISIBLE else View.GONE
+            if (busiest != null) text = "Busiest channel: ${busiest.key} (${busiest.value} networks). A busy channel is slower."
+        }
         if (shown.isEmpty()) {
             list.addView(TextView(this).apply {
-                text = if (aps.isEmpty()) "Scanning…" else "No networks match the filter."
-                setTextColor(dimColor); gravity = Gravity.CENTER
-                setPadding(0, (20 * dp).toInt(), 0, (20 * dp).toInt())
+                text = if (aps.isEmpty()) "Scanning for networks…" else "No networks match your search."
+                setTextColor(dimColor); gravity = Gravity.CENTER; textSize = 14f
+                setPadding(0, (24 * dp).toInt(), 0, (24 * dp).toInt())
             })
             return
         }
-        for (ap in shown) list.addView(row(ap))
+        val cmp: Comparator<Ap> = when (sortBy) {
+            1 -> compareBy<Ap> { it.ssid.isEmpty() }.thenBy { it.ssid.lowercase(Locale.ROOT) }
+            2 -> compareBy<Ap> { it.channel ?: 999 }.thenByDescending { it.smooth }
+            else -> compareByDescending { it.smooth }
+        }
+        val conn = shown.filter { it.connected }
+        val rest = shown.filter { !it.connected }.sortedWith(cmp)
+        conn.forEach { list.addView(row(it, perCh)) }
+        if (conn.isNotEmpty() && rest.isNotEmpty()) list.addView(TextView(this).apply {
+            tag = "divider"; text = "Nearby"; textSize = 13f; setTextColor(dim3Color)
+            setPadding((10 * dp).toInt(), (10 * dp).toInt(), 0, (4 * dp).toInt())
+        })
+        rest.forEach { list.addView(row(it, perCh)) }
     }
 
-    private fun row(ap: Ap): View {
+    private fun row(ap: Ap, perCh: Map<Int, Int>): View {
         val col = signalColor(ap.smooth)
         val p = (10 * dp).toInt()
         val row = LinearLayout(this).apply {
+            tag = "row"
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = (56 * dp).toInt()
             setPadding(p, p, p, p)
-            if (ap.bssid == selected) setBackgroundResource(R.drawable.row_sel)
+            when {
+                ap.bssid == selected -> setBackgroundResource(R.drawable.row_sel)
+                ap.connected -> setBackgroundResource(R.drawable.row_conn)
+            }
+            contentDescription = "${ap.label}, ${ap.rssi} dBm, ${qualityWord(ap.smooth)}" + if (ap.connected) ", connected" else ""
             setOnClickListener { select(ap.bssid) }
         }
         row.addView(TextView(this).apply {
@@ -379,43 +416,78 @@ class MainActivity : Activity(), SensorEventListener {
         })
         val mid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         mid.addView(TextView(this).apply {
-            text = (if (ap.connected) "● " else "") + ap.label
-            textSize = 14.5f
+            text = ap.label
+            textSize = 15f
             setTextColor(if (ap.ssid.isEmpty()) dimColor else inkColor)
             setTypeface(null, if (ap.ssid.isEmpty()) Typeface.ITALIC else Typeface.BOLD)
             maxLines = 1; ellipsize = TextUtils.TruncateAt.END
         })
+        val others = (perCh[ap.channel] ?: 1) - 1
         mid.addView(TextView(this).apply {
-            text = buildString {
-                if (ap.connected) append("CONNECTED · ")
-                append("ch ${ap.channel ?: "?"} · ${ap.band} · ${ap.security}")
+            val base = listOf("ch ${ap.channel ?: "?"}", ap.band, ap.security).filter { it.isNotBlank() }.joinToString(" · ")
+            val extra = when {
+                others >= 3 -> " · busy channel"
+                others > 0 -> " · $others other${if (others > 1) "s" else ""} on ch"
+                else -> ""
             }
-            textSize = 11f; typeface = Typeface.MONOSPACE; setTextColor(dimColor)
-            maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+            val pre = if (ap.connected) "Connected · " else ""
+            val t = SpannableString(pre + base + extra)
+            if (ap.connected) {
+                t.setSpan(ForegroundColorSpan(getColor(R.color.phos)), 0, pre.length - 3, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                t.setSpan(StyleSpan(Typeface.BOLD), 0, pre.length - 3, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            if (others >= 3) t.setSpan(ForegroundColorSpan(0xFFFFCF5A.toInt()), pre.length + base.length + 3, t.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            text = t
+            textSize = 13f; setTextColor(dimColor)
+            maxLines = 2; ellipsize = TextUtils.TruncateAt.END
         })
         row.addView(mid, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(TextView(this).apply {
-            text = "${ap.rssi} dBm\n~${fmt(ap.distance)} m"
-            textSize = 12.5f; typeface = Typeface.MONOSPACE
-            gravity = Gravity.END; setTextColor(col)
+            val top = "${dbm(ap.rssi)} dBm"
+            val t = SpannableString("$top\n${qualityWord(ap.smooth)} · ~${fmt(ap.distance)} m")
+            t.setSpan(ForegroundColorSpan(col), 0, top.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            t.setSpan(StyleSpan(Typeface.BOLD), 0, top.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            t.setSpan(android.text.style.TypefaceSpan("monospace"), 0, top.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            t.setSpan(ForegroundColorSpan(dimColor), top.length, t.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            t.setSpan(RelativeSizeSpan(0.9f), top.length, t.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            text = t
+            textSize = 14f
+            gravity = Gravity.END
             setPadding(p, 0, 0, 0)
         })
         return row
     }
 
+    private fun renderIdle() {
+        val idle = findViewById<View>(R.id.idle)
+        idle.visibility = if (aps[selected] == null) View.VISIBLE else View.GONE
+        val c = aps.values.firstOrNull { it.connected }
+        findViewById<TextView>(R.id.iName).text = when {
+            c != null -> "${c.label} · ${dbm(c.rssi)} dBm"
+            aps.isEmpty() -> "Looking for networks…"
+            else -> "Not connected to WiFi"
+        }
+        findViewById<TextView>(R.id.iText).text = if (c != null)
+            "${qualityWord(c.smooth)} signal, about ${fmt(c.distance)} m away. Track it to find the best spot, or tap any network."
+        else "Tap any network on the radar or in the list to track its signal as you walk."
+        findViewById<View>(R.id.iTrack).visibility = if (c != null) View.VISIBLE else View.GONE
+    }
+
+    private fun dbm(r: Int) = r.toString().replace("-", "\u2212")
+
     private fun bars(rssi: Double): CharSequence {
         val s = SpannableString("▂▄▆█")
         val n = (quality(rssi) + 24) / 25
-        s.setSpan(ForegroundColorSpan(0x474DFF8F), 0, 4, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        s.setSpan(ForegroundColorSpan(0x3D78FFAA), 0, 4, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         if (n > 0) s.setSpan(ForegroundColorSpan(signalColor(rssi)), 0, n, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         return s
     }
 
     private fun legendText(): CharSequence {
-        val txt = "●  Strong   ●  Fair   ●  Weak   ◯  Connected"
+        val txt = "●  Strong   ●  Fair   ●  Weak   ◯  Connected   ·   Range ${if (::radar.isInitialized) radar.range else 20} m"
         val s = SpannableString(txt)
         val idx = listOf(txt.indexOf("●"), txt.indexOf("●", 1), txt.lastIndexOf("●"))
-        listOf(0xFF4DFF8F, 0xFFFFD24D, 0xFFFF6B5A).forEachIndexed { i, c ->
+        listOf(0xFF5CF59A, 0xFFFFCF5A, 0xFFFF7A66).forEachIndexed { i, c ->
             s.setSpan(ForegroundColorSpan(c.toInt()), idx[i], idx[i] + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         return s
@@ -454,7 +526,7 @@ class MainActivity : Activity(), SensorEventListener {
         if (now - lastHeadingUi > 150) {      // keep text updates cheap
             lastHeadingUi = now
             updateSweepText()
-            aps[selected]?.bearing?.let { tDir.text = "🧭 " + turnText(it, h) }
+            aps[selected]?.bearing?.let { tDir.text = turnText(it, h) }
         }
     }
 
@@ -474,7 +546,7 @@ class MainActivity : Activity(), SensorEventListener {
         if (!ap.connected && limited()) {
             sweep = null; sweepActive = false
             sweepView.sweep = null; sweepView.bearing = null; sweepView.sweeping = false
-            sweepMsg.text = "NEEDS LIVE READINGS"
+            sweepMsg.text = "Needs live readings"
             sweepSub.text = "Android only lets this network update every ~30 s, so finding its direction would take minutes.\n\n" +
                 "Either pick the network you're connected to (it updates live), or go to Settings › Developer options " +
                 "and turn OFF “Wi-Fi scan throttling”, then try again."
@@ -610,15 +682,15 @@ class MainActivity : Activity(), SensorEventListener {
         if (sweepActive) {
             val t = sweepTarget() ?: return
             val step = "${sweepStep + 1}/${s.bins}"
-            sweepMsg.text = if (alignedSince != 0L) "✋ HOLD STILL…  $step"
-                else turnText(t, h).replace("STRAIGHT AHEAD", "ALMOST THERE") + "  ·  $step"
+            sweepMsg.text = if (alignedSince != 0L) "Hold still…  ·  step $step"
+                else turnText(t, h).replace("Straight ahead", "Almost there") + "  ·  step $step"
             sweepSub.text = "Hold the phone in front of your chest (any angle) and turn your whole body to face the arrow. " +
                 "When it says hold still, wait for the click. Your body blocks WiFi, so the signal is strongest when you face the router."
         } else {
             val b = ap?.bearing ?: return
             sweepMsg.text = turnText(b, h)
             val diff = abs(angleDiff(b, h)).roundToInt()
-            sweepSub.text = "Router is probably ${compassName(b)} of you (${b.roundToInt()}°) · confidence ${ap.bearingConfidence}.\n" +
+            sweepSub.text = "Router is probably ${compassName(b)} of you (${b.roundToInt()}°) · confidence ${ap.bearingConfidence.lowercase(Locale.ROOT)}.\n" +
                 (if (ap.bearingConfidence == "LOW") "The signal barely changed as you turned. Try again away from walls and big metal objects. " else "") +
                 (if (diff <= 20) "Walk this way and watch the dBm climb. " else "") +
                 "After you move a few metres, sweep again for a fresh fix."
@@ -630,10 +702,20 @@ class MainActivity : Activity(), SensorEventListener {
         track.visibility = if (ap == null) View.GONE else View.VISIBLE
         if (ap == null) return
         val col = signalColor(ap.smooth)
+        findViewById<TextView>(R.id.tLabel).text = if (ap.connected) "Tracking your connection" else "Tracking"
         tName.text = ap.label
-        tMeta.text = "${ap.bssid} · ch ${ap.channel ?: "?"} · ${ap.band} · ~${fmt(ap.distance)} m"
-        tRssi.text = "${ap.rssi} dBm"
+        tMeta.text = listOf(ap.bssid, "ch ${ap.channel ?: "?"}", ap.band, ap.security).filter { it.isNotBlank() }.joinToString(" · ")
+        val num = dbm(ap.rssi)
+        tRssi.text = SpannableString("$num dBm").apply {
+            setSpan(RelativeSizeSpan(0.4f), num.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
         tRssi.setTextColor(col)
+        findViewById<TextView>(R.id.tQual).text = SpannableString("${qualityWord(ap.smooth)}\nabout ${fmt(ap.distance)} m away").apply {
+            val n = qualityWord(ap.smooth).length
+            setSpan(ForegroundColorSpan(col), 0, n, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(StyleSpan(Typeface.BOLD), 0, n, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(ForegroundColorSpan(dimColor), n, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
         tBar.progress = quality(ap.smooth)
         tBar.progressTintList = ColorStateList.valueOf(col)
         spark.set(ap.history.toList(), col)
@@ -643,24 +725,23 @@ class MainActivity : Activity(), SensorEventListener {
             val n = h.size
             val diff = (h[n - 1] + h[n - 2]) / 2.0 - (h[n - 3] + h[n - 4]) / 2.0
             when {
-                diff > 1.5 -> { tTrend.text = "▲ GETTING WARMER"; tTrend.setTextColor(0xFF4DFF8F.toInt()) }
-                diff < -1.5 -> { tTrend.text = "▼ GETTING COLDER"; tTrend.setTextColor(0xFFFF6B5A.toInt()) }
-                else -> { tTrend.text = "■ STEADY"; tTrend.setTextColor(dimColor) }
+                diff > 1.5 -> { tTrend.text = "▲ Getting stronger: you're moving closer"; tTrend.setTextColor(0xFF5CF59A.toInt()) }
+                diff < -1.5 -> { tTrend.text = "▼ Getting weaker: you're moving away"; tTrend.setTextColor(0xFFFF7A66.toInt()) }
+                else -> { tTrend.text = "— Steady"; tTrend.setTextColor(dimColor) }
             }
         } else {
-            tTrend.text = "collecting readings…"; tTrend.setTextColor(dimColor)
+            tTrend.text = "Collecting readings…"; tTrend.setTextColor(dimColor)
         }
 
         val b = ap.bearing
         val hd = heading
         tDir.visibility = if (b != null && hd != null) View.VISIBLE else View.GONE
-        if (b != null && hd != null) tDir.text = "🧭 " + turnText(b, hd)
+        if (b != null && hd != null) tDir.text = turnText(b, hd)
         findDir.visibility = if (rotationSensor != null) View.VISIBLE else View.GONE
-        findDir.text = if (b == null) "🧭  Find direction" else "🧭  Find direction again"
+        findDir.text = if (b == null) "Find direction" else "Find direction again"
 
         tHint.text = when {
-            ap.connected -> "Live: you're connected to this network, so the reading updates every second. " +
-                "Walk slowly; the closer the number is to 0, the closer you are."
+            ap.connected -> "Live reading, updated every second. Walk slowly: the closer the number gets to 0, the closer you are."
             limited() -> "Updates every ~30 s because Android limits apps to 4 WiFi scans per 2 minutes. " +
                 "For updates every 2.5 s go to Settings › Developer options and turn OFF “Wi-Fi scan throttling”."
             wantsFastScan() -> "Fast scan: updating every ${everyText()} while you track this network. " +
@@ -673,8 +754,8 @@ class MainActivity : Activity(), SensorEventListener {
     private fun toggleSound() {
         soundOn = !soundOn
         soundBtn.isActivated = soundOn
-        soundBtn.text = if (soundOn) "🔊 Sound" else "🔈 Sound"
-        soundBtn.setTextColor(if (soundOn) 0xFF02140A.toInt() else inkColor)
+        soundBtn.text = if (soundOn) "Sound on" else "Sound"
+        soundBtn.setTextColor(if (soundOn) getColor(R.color.phos) else inkColor)
         ui.removeCallbacks(beep)
         if (soundOn) {
             if (tone == null) tone = try { ToneGenerator(AudioManager.STREAM_MUSIC, 70) } catch (_: RuntimeException) { null }
@@ -727,7 +808,7 @@ class MainActivity : Activity(), SensorEventListener {
                 checkBtn.text = "Check for updates"
                 result.onSuccess { info ->
                     if (info != null) showUpdate(info)
-                    else if (manual) checkBtn.text = "Up to date ✓"
+                    else if (manual) checkBtn.text = "Up to date"
                 }.onFailure {
                     if (manual) checkBtn.text = "Offline? Try again"
                 }
@@ -741,17 +822,17 @@ class MainActivity : Activity(), SensorEventListener {
         val previous = sp.getInt("last_run_code", 0)
         sp.edit().putInt("last_run_code", BuildConfig.VERSION_CODE).apply()
         if (previous in 1 until BuildConfig.VERSION_CODE) {
-            findViewById<TextView>(R.id.version).text = "WiFi Radar v${BuildConfig.VERSION_NAME} · just updated ✓"
-            android.widget.Toast.makeText(this, "✓ Updated to v${BuildConfig.VERSION_NAME}", android.widget.Toast.LENGTH_LONG).show()
+            findViewById<TextView>(R.id.version).text = "WiFi Radar v${BuildConfig.VERSION_NAME} · just updated"
+            android.widget.Toast.makeText(this, "Updated to v${BuildConfig.VERSION_NAME}", android.widget.Toast.LENGTH_LONG).show()
         }
     }
 
     internal fun showUpdate(info: Updater.Info) {
         update = info
         updCard.visibility = View.VISIBLE
-        findViewById<TextView>(R.id.updTitle).text = "⬆ Update available: v${info.name.ifBlank { info.code.toString() }}"
+        findViewById<TextView>(R.id.updTitle).text = "Update available: v${info.name.ifBlank { info.code.toString() }}"
         findViewById<TextView>(R.id.updNotes).text = info.notes.ifBlank { "A newer version of WiFi Radar is ready." }
-        updGo.text = "⬇ Update now"
+        updGo.text = "Update now"
         findViewById<View>(R.id.updStatus).visibility = View.GONE
     }
 

@@ -23,10 +23,9 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:fontFamily="monospace"
-                android:letterSpacing="0.18"
-                android:text="◉ WIFI RADAR"
-                android:textColor="@color/phos"
-                android:textSize="15sp"
+                android:text="WiFi Radar"
+                android:textColor="@color/ink"
+                android:textSize="18sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -34,11 +33,10 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:fontFamily="monospace"
                 android:gravity="end"
-                android:text="starting…"
+                android:text="Starting…"
                 android:textColor="@color/dim"
-                android:textSize="11sp" />
+                android:textSize="13sp" />
         </LinearLayout>
 
         <TextView
@@ -123,12 +121,65 @@
                     android:layout_height="44dp"
                     android:layout_marginStart="8dp"
                     android:layout_weight="1.4"
-                    android:background="@drawable/btn"
+                    android:background="@drawable/btn_primary"
                     android:stateListAnimator="@null"
-                    android:text="⬇ Update now"
+                    android:text="Update now"
                     android:textAllCaps="false"
-                    android:textColor="@color/ink" />
+                    android:textColor="#03140A"
+                    android:textStyle="bold" />
             </LinearLayout>
+        </LinearLayout>
+
+        <!-- your connection (shown when nothing is being tracked) -->
+        <LinearLayout
+            android:id="@+id/idle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/card"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Your connection"
+                android:textColor="@color/dim"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/iName"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Looking for networks…"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/iText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:lineSpacingMultiplier="1.2"
+                android:text="Tap any network on the radar or in the list to track its signal as you walk."
+                android:textColor="@color/dim"
+                android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/iTrack"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/btn_primary"
+                android:stateListAnimator="@null"
+                android:text="Track my connection"
+                android:textAllCaps="false"
+                android:textColor="#03140A"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
         </LinearLayout>
 
         <!-- radar card -->
@@ -149,18 +200,18 @@
                 android:id="@+id/legend"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="8dp"
                 android:textColor="@color/dim"
-                android:textSize="12sp" />
+                android:textSize="13sp" />
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:lineSpacingMultiplier="1.2"
-                android:text="Distance from the centre is estimated from signal strength. Until you measure it, a network's spot around the circle is just a placeholder. Tap a network, then 🧭 Find direction: the radar turns with your compass and shows it at its real direction with a beam line."
-                android:textColor="@color/dim"
-                android:textSize="11.5sp" />
+                android:text="Distance is estimated from signal strength. Where a dot sits around the circle is a guess until you measure it: tap a network, then Find direction. The radar then turns with your compass and draws a line to it."
+                android:textColor="@color/dim3"
+                android:textSize="13sp" />
         </LinearLayout>
 
         <!-- tracker -->
@@ -186,12 +237,12 @@
                     android:orientation="vertical">
 
                     <TextView
+                        android:id="@+id/tLabel"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:fontFamily="monospace"
-                        android:text="TRACKING"
+                        android:text="Tracking"
                         android:textColor="@color/dim"
-                        android:textSize="11sp" />
+                        android:textSize="13sp" />
 
                     <TextView
                         android:id="@+id/tName"
@@ -199,36 +250,36 @@
                         android:layout_height="wrap_content"
                         android:ellipsize="end"
                         android:maxLines="1"
-                        android:textSize="17sp"
+                        android:textSize="20sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/tMeta"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:fontFamily="monospace"
                         android:textColor="@color/dim"
-                        android:textSize="11sp" />
+                        android:textSize="13sp" />
                 </LinearLayout>
 
                 <Button
                     android:id="@+id/sound"
                     android:layout_width="wrap_content"
-                    android:layout_height="40dp"
+                    android:layout_height="44dp"
                     android:background="@drawable/btn"
                     android:minWidth="0dp"
-                    android:paddingHorizontal="12dp"
+                    android:paddingHorizontal="14dp"
                     android:stateListAnimator="@null"
-                    android:text="🔈 Sound"
+                    android:text="Sound"
                     android:textAllCaps="false"
                     android:textColor="@color/ink"
                     android:textSize="13sp" />
 
                 <Button
                     android:id="@+id/close"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:layout_marginStart="6dp"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:layout_marginStart="8dp"
+                    android:contentDescription="Stop tracking"
                     android:background="@drawable/btn"
                     android:minWidth="0dp"
                     android:stateListAnimator="@null"
@@ -237,28 +288,44 @@
                     android:textSize="14sp" />
             </LinearLayout>
 
-            <TextView
-                android:id="@+id/tRssi"
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:fontFamily="monospace"
-                android:textSize="44sp"
-                android:textStyle="bold" />
+                android:layout_marginTop="8dp"
+                android:gravity="bottom"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tRssi"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:textSize="48sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tQual"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_marginBottom="4dp"
+                    android:lineSpacingMultiplier="1.1"
+                    android:textSize="15sp" />
+            </LinearLayout>
 
             <TextView
                 android:id="@+id/tTrend"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:fontFamily="monospace"
-                android:letterSpacing="0.06"
-                android:textSize="13sp" />
+                android:layout_marginTop="6dp"
+                android:textSize="15sp"
+                android:textStyle="bold" />
 
             <ProgressBar
                 android:id="@+id/tBar"
                 style="@android:style/Widget.Material.ProgressBar.Horizontal"
                 android:layout_width="match_parent"
-                android:layout_height="10dp"
+                android:layout_height="8dp"
                 android:layout_marginVertical="10dp"
                 android:max="100" />
 
@@ -274,27 +341,31 @@
                 android:layout_marginTop="6dp"
                 android:lineSpacingMultiplier="1.2"
                 android:textColor="@color/dim"
-                android:textSize="12sp" />
+                android:textSize="14sp" />
 
             <TextView
                 android:id="@+id/tDir"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:fontFamily="monospace"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/input"
+                android:padding="12dp"
                 android:textColor="#FFFFFF"
-                android:textSize="15sp"
+                android:textSize="16sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
 
             <Button
                 android:id="@+id/findDir"
                 android:layout_width="match_parent"
-                android:layout_height="46dp"
-                android:layout_marginTop="10dp"
+                android:layout_height="48dp"
+                android:layout_marginTop="12dp"
                 android:background="@drawable/btn"
+                android:drawableStart="@drawable/ic_compass"
+                android:drawablePadding="8dp"
+                android:paddingHorizontal="16dp"
                 android:stateListAnimator="@null"
-                android:text="🧭  Find direction"
+                android:text="Find direction"
                 android:textAllCaps="false"
                 android:textColor="@color/ink"
                 android:textSize="15sp" />
@@ -314,10 +385,9 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:fontFamily="monospace"
-                android:text="DIRECTION FINDER"
+                android:text="Direction finder"
                 android:textColor="@color/dim"
-                android:textSize="11sp" />
+                android:textSize="13sp" />
 
             <TextView
                 android:id="@+id/sweepTitle"
@@ -338,10 +408,9 @@
                 android:id="@+id/sweepMsg"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:fontFamily="monospace"
                 android:gravity="center"
                 android:textColor="#FFFFFF"
-                android:textSize="17sp"
+                android:textSize="19sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -352,7 +421,7 @@
                 android:gravity="center"
                 android:lineSpacingMultiplier="1.2"
                 android:textColor="@color/dim"
-                android:textSize="12.5sp" />
+                android:textSize="14sp" />
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -377,11 +446,12 @@
                     android:layout_height="44dp"
                     android:layout_marginStart="8dp"
                     android:layout_weight="1"
-                    android:background="@drawable/btn"
+                    android:background="@drawable/btn_primary"
                     android:stateListAnimator="@null"
                     android:text="Done"
                     android:textAllCaps="false"
-                    android:textColor="@color/ink" />
+                    android:textColor="#03140A"
+                    android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
 
@@ -392,20 +462,59 @@
             android:layout_marginTop="12dp"
             android:background="@drawable/card"
             android:orientation="vertical"
-            android:padding="12dp">
+            android:padding="14dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/count"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Networks"
+                    android:textSize="17sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/sort"
+                    android:layout_width="wrap_content"
+                    android:layout_height="44dp"
+                    android:background="@drawable/btn"
+                    android:minWidth="0dp"
+                    android:paddingHorizontal="14dp"
+                    android:stateListAnimator="@null"
+                    android:text="Strongest first"
+                    android:textAllCaps="false"
+                    android:textColor="@color/ink"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/busy"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp"
+                android:textColor="@color/dim"
+                android:textSize="13sp"
+                android:visibility="gone" />
 
             <EditText
                 android:id="@+id/filter"
                 android:layout_width="match_parent"
-                android:layout_height="44dp"
+                android:layout_height="48dp"
                 android:background="@drawable/input"
-                android:hint="Filter by name or MAC…"
+                android:hint="Search name or MAC"
                 android:importantForAutofill="no"
                 android:inputType="text"
                 android:paddingHorizontal="12dp"
                 android:textColor="@color/ink"
-                android:textColorHint="@color/dim"
-                android:textSize="14sp" />
+                android:textColorHint="@color/dim3"
+                android:textSize="15sp" />
 
             <LinearLayout
                 android:id="@+id/list"
@@ -429,22 +538,21 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:fontFamily="monospace"
-                android:textColor="@color/dim"
-                android:textSize="11.5sp" />
+                android:textColor="@color/dim3"
+                android:textSize="13sp" />
 
             <Button
                 android:id="@+id/checkUpd"
                 android:layout_width="wrap_content"
-                android:layout_height="38dp"
+                android:layout_height="44dp"
                 android:background="@drawable/btn"
                 android:minWidth="0dp"
-                android:paddingHorizontal="12dp"
+                android:paddingHorizontal="14dp"
                 android:stateListAnimator="@null"
                 android:text="Check for updates"
                 android:textAllCaps="false"
                 android:textColor="@color/ink"
-                android:textSize="12.5sp" />
+                android:textSize="14sp" />
         </LinearLayout>
     </LinearLayout>
 </ScrollView>
