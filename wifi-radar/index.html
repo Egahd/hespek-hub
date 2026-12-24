@@ -3,187 +3,285 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#04120a">
+<meta name="theme-color" content="#050f0a">
 <title>WiFi Radar</title>
 <style>
 :root{
-  --bg:#04120a;--panel:#071d10;--line:rgba(80,255,140,.14);--line2:rgba(80,255,140,.28);
-  --phos:#4dff8f;--phos-d:#1f9c50;--dim:#6f9a80;--ink:#d9ffe6;
-  --strong:#4dff8f;--mid:#ffd24d;--weak:#ff6b5a;
+  --bg:#050f0a;--panel:#0a1a12;--raised:#0f261a;--well:#06130c;
+  --line:rgba(120,255,170,.12);--line2:rgba(120,255,170,.24);
+  --ink:#e6f5ec;--ink-2:#a3c4b1;--ink-3:#7d9e8b;
+  --phos:#5cf59a;--phos-d:#2fb86a;
+  --strong:#5cf59a;--fair:#ffcf5a;--weak:#ff7a66;
   --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --ease:cubic-bezier(.2,.7,.3,1);
 }
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-body{min-height:100vh;padding:16px}
-header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;max-width:1200px;margin:0 auto 14px}
-h1{font-family:var(--mono);font-size:15px;letter-spacing:.18em;color:var(--phos);font-weight:700}
-.status{font-family:var(--mono);font-size:12px;color:var(--dim);display:flex;align-items:center;gap:8px}
-.dot{width:8px;height:8px;border-radius:50%;background:var(--phos);box-shadow:0 0 8px var(--phos);animation:blink 1.2s infinite}
+html,body{background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{min-height:100vh;padding:20px 16px 28px}
+button,input,select{font:inherit;color:inherit}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+
+/* header */
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;max-width:1240px;margin:0 auto 16px}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-weight:700;font-size:17px;color:var(--ink)}
+.brand svg{width:24px;height:24px;stroke:var(--phos)}
+.status{display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--ink-2);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:6px 12px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--phos);box-shadow:0 0 8px var(--phos);animation:blink 1.6s infinite}
 .dot.err{background:var(--weak);box-shadow:0 0 8px var(--weak)}
-@keyframes blink{50%{opacity:.3}}
-main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;max-width:1200px;margin:0 auto}
-@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}}
-.card{min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+@keyframes blink{50%{opacity:.35}}
+
+/* layout: radar | (live card above list); on phones: live card, radar, list */
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"radar top" "radar list";grid-template-rows:auto 1fr;gap:16px;max-width:1240px;margin:0 auto;align-items:start}
+.a-radar{grid-area:radar;position:sticky;top:16px}.a-top{grid-area:top;display:flex;flex-direction:column;gap:16px;min-width:0}.a-list{grid-area:list;min-width:0}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr);grid-template-areas:"top" "radar" "list";grid-template-rows:auto}.a-radar{position:static}}
+.card{min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.card.raised{background:var(--raised);border-color:var(--line2);box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.label{font-size:12.5px;color:var(--ink-2);display:flex;align-items:center;gap:6px}
+
+/* radar */
 .radar-wrap{position:relative;aspect-ratio:1;width:100%}
-canvas{width:100%;height:100%;display:block;cursor:crosshair}
-.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--dim);margin-top:10px}
-.legend span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:-1px;background:var(--c)}
-.note{font-size:11.5px;color:var(--dim);margin-top:8px;line-height:1.5}
-.err-box{display:none;background:rgba(255,107,90,.1);border:1px solid rgba(255,107,90,.4);color:#ffb3a8;border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:12px}
+canvas#radar{width:100%;height:100%;display:block;cursor:crosshair}
+.tip{position:absolute;pointer-events:none;background:#020a06;border:1px solid var(--line2);border-radius:8px;padding:6px 9px;font-size:13px;white-space:nowrap;transform:translate(-50%,calc(-100% - 12px));display:none;z-index:2}
+.tip b{display:block;font-weight:600}.tip span{color:var(--ink-2);font-size:12.5px}
+.radar-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--ink-2)}
+.legend span{display:flex;align-items:center;gap:6px}
+.legend i{width:9px;height:9px;border-radius:50%;background:var(--c)}
+.legend i.ring{background:none;border:1.5px solid #fff;width:11px;height:11px}
+.range{font-size:13px;color:var(--ink-2)}
+.note{font-size:13px;color:var(--ink-3);margin-top:10px;line-height:1.55}
+
+/* controls */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 14px;background:var(--well);border:1px solid var(--line2);border-radius:10px;cursor:pointer;font-size:14.5px;transition:border-color .16s var(--ease),background .16s var(--ease),transform .08s}
+.btn:hover{border-color:var(--phos-d);background:#0b2216}
+.btn:active{transform:scale(.98)}
+.btn.icon{width:44px;padding:0}
+.btn.primary{background:var(--phos);color:#03140a;border-color:var(--phos);font-weight:650}
+.btn.primary:hover{background:#7affb2}
+.btn.on{border-color:var(--phos);color:var(--phos)}
+.btn.wide{width:100%}
+.btn:disabled{opacity:.5;cursor:default;transform:none}
+:focus-visible{outline:2px solid var(--phos);outline-offset:2px}
+input[type=search],select{min-height:44px;background:var(--well);border:1px solid var(--line2);border-radius:10px;padding:0 12px;font-size:15px;outline:none;transition:border-color .16s var(--ease)}
+input[type=search]{flex:1;min-width:150px}
+input[type=search]::placeholder{color:var(--ink-3)}
+input[type=search]:focus,select:focus{border-color:var(--phos-d)}
+select{cursor:pointer}
+
+/* list */
+.list-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px}
+.list-head h2{font-size:17px;font-weight:650}
 .toolbar{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
-input[type=search]{flex:1;min-width:140px;background:#03100a;border:1px solid var(--line2);color:var(--ink);border-radius:8px;padding:8px 10px;font-size:14px;outline:none}
-input[type=search]:focus{border-color:var(--phos-d)}
-select,button{background:#03100a;border:1px solid var(--line2);color:var(--ink);border-radius:8px;padding:8px 10px;font-size:13px;cursor:pointer}
-button:hover{border-color:var(--phos-d)}
-button.on{background:var(--phos-d);color:#02140a;border-color:var(--phos)}
-.list{display:flex;flex-direction:column;gap:6px;max-height:62vh;overflow:auto}
-.row{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:9px 10px;border-radius:10px;border:1px solid transparent;cursor:pointer}
-.row:hover{background:rgba(77,255,143,.05)}
-.row.sel{border-color:var(--phos-d);background:rgba(77,255,143,.08)}
-.bars{display:flex;gap:2px;align-items:flex-end;height:16px}
+.list{display:flex;flex-direction:column;gap:2px;max-height:70vh;overflow:auto;margin:0 -6px;padding:0 6px}
+.row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;text-align:left;padding:10px;border-radius:10px;border:1px solid transparent;background:none;cursor:pointer;transition:background .16s var(--ease)}
+.row:hover{background:rgba(120,255,170,.05)}
+.row.sel{border-color:var(--phos-d);background:rgba(120,255,170,.08)}
+.row.conn{background:rgba(120,255,170,.04)}
+.bars{display:flex;gap:2px;align-items:flex-end;height:18px}
 .bars i{width:4px;background:var(--line2);border-radius:1px}
 .bars i.f{background:var(--c)}
-.name{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.name.hidden{color:var(--dim);font-style:italic;font-weight:400}
-.meta{font-family:var(--mono);font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rssi{font-family:var(--mono);font-size:13px;text-align:right}
-.rssi small{display:block;color:var(--dim);font-size:11px}
-.empty{color:var(--dim);font-size:13px;padding:20px 4px;text-align:center}
-/* tracker */
-.track{display:none;margin-bottom:12px;border-color:var(--phos-d)}
-.track.show{display:block}
-.track-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
-.track h2{font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.big{font-family:var(--mono);font-size:44px;font-weight:700;line-height:1.1;margin:6px 0 2px}
-.trend{font-family:var(--mono);font-size:13px;letter-spacing:.06em}
-.meter{height:10px;border-radius:6px;background:#03100a;border:1px solid var(--line);overflow:hidden;margin:10px 0}
-.meter b{display:block;height:100%;width:0;transition:width .4s,background .4s}
-#spark{width:100%;height:60px;display:block}
-.hint{font-size:12px;color:var(--dim);margin-top:6px;line-height:1.5}
-.btn-wide{width:100%;margin-top:10px;padding:10px;font-size:14px}
-.dir{font-family:var(--mono);font-weight:700;font-size:14px;margin-top:10px;display:none}
-.finder{display:none;margin-bottom:12px;border-color:var(--phos-d)}
-.finder.show{display:block}
-#flower{width:100%;max-width:280px;aspect-ratio:1;display:block;margin:8px auto}
-.fmsg{font-family:var(--mono);font-weight:700;font-size:17px;text-align:center;color:#fff}
-.fsub{font-size:12.5px;color:var(--dim);text-align:center;line-height:1.5;margin-top:6px}
-.brow{display:flex;gap:8px;margin-top:12px}
-.brow button{flex:1;padding:10px;font-size:14px}
-button.primary{background:var(--phos-d);color:#02140a;border-color:var(--phos);font-weight:600}
-button:disabled{opacity:.5;cursor:default}
-.upd{display:none;margin-bottom:12px;border-color:var(--phos-d)}
-.upd.show{display:block}
-.upd h3{color:var(--phos);font-size:15px}
-.upd p{font-size:13px;margin-top:4px;line-height:1.45}
-.upd .bar{height:6px;border-radius:4px;background:#03100a;margin-top:10px;overflow:hidden;display:none}
+.name{font-weight:600;font-size:15px;display:flex;align-items:center;gap:8px;min-width:0}
+.name .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.name em{font-weight:400;color:var(--ink-2)}
+.chip{flex:none;font-size:11.5px;font-weight:600;color:#03140a;background:var(--phos);border-radius:999px;padding:1px 8px}
+.meta{font-size:12.5px;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meta .busy{color:var(--fair)}
+.rssi{text-align:right;font-size:14px;white-space:nowrap}
+.rssi small{display:block;color:var(--ink-2);font-size:12.5px;font-family:system-ui,sans-serif}
+.divider{font-size:12.5px;color:var(--ink-3);padding:10px 10px 4px}
+.empty{color:var(--ink-2);font-size:14px;padding:28px 8px;text-align:center}
+.info{font-size:13.5px;color:var(--ink-2);background:var(--well);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px;line-height:1.5}
+.info b{color:var(--ink)}
+.err-box{display:none;background:rgba(255,122,102,.1);border:1px solid rgba(255,122,102,.4);color:#ffc2b8;border-radius:12px;padding:12px 14px;font-size:14px}
+
+/* live / tracking card */
+.top-row{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.top-row h2{font-size:20px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.3}
+.top-row .acts{display:flex;gap:8px}
+.sub{font-size:13px;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.reading{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:10px 0 2px}
+.big{font-size:56px;font-weight:700;line-height:1;letter-spacing:-.02em}
+.big small{font-size:20px;font-weight:600;margin-left:4px;letter-spacing:0}
+.qual{font-size:15px;font-weight:600}
+.dist{font-size:14px;color:var(--ink-2)}
+.trend{display:flex;align-items:center;gap:6px;font-size:14.5px;font-weight:550;min-height:22px}
+.meter{height:8px;border-radius:6px;background:var(--well);overflow:hidden;margin:12px 0}
+.meter b{display:block;height:100%;width:0;transition:width .4s var(--ease),background .4s}
+#spark{width:100%;height:64px;display:block}
+.hint{font-size:13.5px;color:var(--ink-2);margin-top:8px;line-height:1.55}
+.dir{display:none;align-items:center;gap:8px;font-weight:600;font-size:15px;margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--well)}
+.track,.finder,.upd{display:none}
+.show{display:block}
+.idle h2{font-size:20px}
+.idle p{font-size:14px;color:var(--ink-2);margin-top:6px}
+
+/* finder */
+#flower{width:100%;max-width:300px;aspect-ratio:1;display:block;margin:10px auto}
+.steps{display:flex;justify-content:center;gap:6px;margin:4px 0 10px}
+.steps i{width:8px;height:8px;border-radius:50%;background:var(--line2)}
+.steps i.done{background:var(--phos)}
+.steps i.now{background:#fff}
+.fmsg{font-weight:700;font-size:19px;text-align:center}
+.fsub{font-size:14px;color:var(--ink-2);text-align:center;line-height:1.55;margin-top:6px}
+.brow{display:flex;gap:8px;margin-top:14px}
+.brow .btn{flex:1}
+
+/* updates */
+.upd h3{font-size:16px;color:var(--phos)}
+.upd p{font-size:14px;margin-top:4px;line-height:1.5}
+.upd .bar{height:6px;border-radius:4px;background:var(--well);margin-top:10px;overflow:hidden;display:none}
 .upd .bar b{display:block;height:100%;width:40%;background:var(--phos);animation:slide 1.2s infinite linear}
 @keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
-footer{max-width:1200px;margin:14px auto 0;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;font-family:var(--mono);font-size:11.5px;color:var(--dim)}
-footer button{font-size:12px;padding:6px 10px}
-.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--phos-d);color:#02140a;font-weight:600;padding:10px 16px;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.4);display:none;z-index:9}
+footer{max-width:1240px;margin:18px auto 0;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--ink-3)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--phos);color:#03140a;font-weight:650;padding:12px 18px;border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.5);display:none;z-index:9}
+@media(max-width:860px){.toolbar{display:grid;grid-template-columns:1fr 1fr}.toolbar input{grid-column:1/-1}.meta,.sub{white-space:normal}.big{font-size:48px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-radar" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12 18.4 5.6"/><circle cx="12" cy="12" r="1" fill="currentColor"/></symbol>
+  <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5"/></symbol>
+  <symbol id="i-sound-on" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5M18 7a7 7 0 0 1 0 10"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+  <symbol id="i-flat" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+</svg>
+
 <header>
-  <h1>◉ WIFI RADAR</h1>
-  <div class="status"><i class="dot" id="dot"></i><span id="status">connecting…</span></div>
+  <div class="brand"><svg class="i"><use href="#i-radar"/></svg>WiFi Radar</div>
+  <div class="status" role="status"><i class="dot" id="dot"></i><span id="status">Connecting…</span></div>
 </header>
 
 <main>
-  <section class="card">
-    <div class="radar-wrap"><canvas id="radar"></canvas></div>
-    <div class="legend">
-      <span style="--c:var(--strong)">Strong (&gt; −60 dBm)</span>
-      <span style="--c:var(--mid)">Fair (−60 to −75)</span>
-      <span style="--c:var(--weak)">Weak (&lt; −75)</span>
-      <span style="--c:transparent;outline:0">◯ Connected</span>
+  <section class="card a-radar" aria-label="Radar">
+    <div class="radar-wrap"><canvas id="radar" aria-label="Radar of nearby WiFi networks"></canvas><div class="tip" id="tip"></div></div>
+    <div class="radar-foot">
+      <div class="legend">
+        <span><i style="--c:var(--strong)"></i>Strong</span>
+        <span><i style="--c:var(--fair)"></i>Fair</span>
+        <span><i style="--c:var(--weak)"></i>Weak</span>
+        <span><i class="ring"></i>Connected</span>
+      </div>
+      <div class="range" id="range"></div>
     </div>
-    <p class="note">Distance from the centre is estimated from signal strength. A network's spot around the circle is a placeholder until you
-      measure it: click it, then <b>🧭 Find direction</b>. Measured networks get a beam line, with ↑ being the way you faced when you started.</p>
+    <p class="note">Distance is estimated from signal strength. Where a dot sits around the circle is a guess until you measure it:
+      pick a network, then <b>Find direction</b>. Measured networks get a line from you to them.</p>
   </section>
 
-  <section>
+  <div class="a-top">
     <div class="err-box" id="err"></div>
 
     <div class="card upd" id="upd">
-      <h3 id="updTitle">⬆ Update available</h3>
+      <h3 id="updTitle">Update available</h3>
       <p id="updNotes"></p>
       <div class="bar" id="updBar"><b></b></div>
       <p class="hint" id="updStatus"></p>
       <div class="brow">
-        <button id="updLater">Later</button>
-        <button id="updGo" class="primary">⬇ Update now</button>
+        <button class="btn" id="updLater">Later</button>
+        <button class="btn primary" id="updGo"><svg class="i"><use href="#i-download"/></svg>Update now</button>
       </div>
     </div>
 
-    <div class="card track" id="track">
-      <div class="track-top">
+    <div class="card idle" id="idle">
+      <div class="label">Your connection</div>
+      <h2 id="iName">Looking for networks…</h2>
+      <p id="iText">Pick any network on the radar or in the list to track its signal as you walk.</p>
+    </div>
+
+    <div class="card raised track" id="track">
+      <div class="top-row">
         <div style="min-width:0">
-          <div class="meta">TRACKING</div>
+          <div class="label" id="tLabel">Tracking</div>
           <h2 id="tName">—</h2>
-          <div class="meta" id="tMeta"></div>
+          <div class="sub" id="tMeta"></div>
         </div>
-        <div style="display:flex;gap:6px">
-          <button id="sound">🔈 Sound</button>
-          <button id="close">✕</button>
+        <div class="acts">
+          <button class="btn" id="sound" aria-pressed="false"><svg class="i"><use href="#i-sound"/></svg>Sound</button>
+          <button class="btn icon" id="close" aria-label="Stop tracking"><svg class="i"><use href="#i-x"/></svg></button>
         </div>
       </div>
-      <div class="big" id="tRssi">—</div>
+      <div class="reading">
+        <div class="big num" id="tRssi">—</div>
+        <div><div class="qual" id="tQual"></div><div class="dist" id="tDist"></div></div>
+      </div>
       <div class="trend" id="tTrend"></div>
       <div class="meter"><b id="tBar"></b></div>
-      <canvas id="spark"></canvas>
+      <canvas id="spark" aria-hidden="true"></canvas>
       <p class="hint" id="tHint"></p>
       <div class="dir" id="tDir"></div>
-      <button class="btn-wide" id="findDir">🧭 Find direction</button>
+      <button class="btn wide" id="findDir" style="margin-top:12px"><svg class="i"><use href="#i-compass"/></svg><span>Find direction</span></button>
     </div>
 
-    <div class="card finder" id="finder">
-      <div class="meta">DIRECTION FINDER</div>
-      <h2 id="fName" style="font-size:16px"></h2>
+    <div class="card raised finder" id="finder">
+      <div class="label">Direction finder</div>
+      <h2 id="fName" style="font-size:18px"></h2>
       <canvas id="flower"></canvas>
-      <div class="fmsg" id="fMsg"></div>
+      <div class="steps" id="fSteps"></div>
+      <div class="fmsg" id="fMsg" aria-live="polite"></div>
       <div class="fsub" id="fSub"></div>
       <div class="brow">
-        <button id="fClose">Close</button>
-        <button id="fGo" class="primary">Start</button>
+        <button class="btn" id="fClose">Close</button>
+        <button class="btn primary" id="fGo">Start</button>
       </div>
     </div>
+  </div>
 
-    <div class="card">
-      <div class="toolbar">
-        <input type="search" id="q" placeholder="Filter by name or MAC…">
-        <select id="band">
-          <option value="">All bands</option>
-          <option>2.4 GHz</option><option>5 GHz</option><option>6 GHz</option>
-        </select>
-      </div>
-      <div class="list" id="list"><div class="empty">Scanning…</div></div>
+  <section class="card a-list" aria-label="Networks">
+    <div class="list-head"><h2 id="count">Networks</h2><span class="label" id="busy"></span></div>
+    <div class="toolbar">
+      <input type="search" id="q" placeholder="Search name or MAC" aria-label="Search networks">
+      <select id="band" aria-label="Band">
+        <option value="">All bands</option>
+        <option>2.4 GHz</option><option>5 GHz</option><option>6 GHz</option>
+      </select>
+      <select id="sort" aria-label="Sort by">
+        <option value="sig">Strongest first</option>
+        <option value="name">Name</option>
+        <option value="ch">Channel</option>
+      </select>
     </div>
+    <div class="info" id="macHint" style="display:none"></div>
+    <div class="list" id="list"><div class="empty">Scanning…</div></div>
   </section>
 </main>
 <footer>
   <span id="ver">WiFi Radar</span>
-  <button id="checkUpd">Check for updates</button>
+  <button class="btn" id="checkUpd">Check for updates</button>
 </footer>
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status"></div>
 
 <script>
 const $ = id => document.getElementById(id);
 const cv = $('radar'), ctx = cv.getContext('2d');
 const spark = $('spark'), sctx = spark.getContext('2d');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-let aps = [], selected = null, filter = '', band = '';
+let aps = [], selected = null, filter = '', band = '', sortBy = 'sig', lastScanAt = 0, source = '';
 let soundOn = false, audio = null, nextBeep = 0;
 let finder = null;            // direction finder: {bssid, step, vals[], phase: ready|turn|hold|done, ...}
 const found = {};             // bssid -> {bearing, conf} measured by the direction finder
-const SWEEP_MS = 4000, MAX_D = 100, RINGS = [2, 5, 10, 25, 50, 100];
+const SWEEP_MS = 4000, RANGES = [5, 10, 20, 50, 100], RINGS = [1, 2, 5, 10, 20, 50, 100];
+let range = 20, rangeDraw = 20;
 
-const color = r => r > -60 ? '#4dff8f' : r > -75 ? '#ffd24d' : '#ff6b5a';
+const C = {strong: '#5cf59a', fair: '#ffcf5a', weak: '#ff7a66'};
+const color = r => r > -60 ? C.strong : r > -75 ? C.fair : C.weak;
 const quality = r => Math.max(0, Math.min(100, (r + 95) * 100 / 65)); // -95..-30 dBm → 0..100
-const radiusFor = (d, R) => R * Math.log1p(d) / Math.log1p(MAX_D);     // log scale
+const qualWord = r => r > -50 ? 'Excellent' : r > -60 ? 'Good' : r > -70 ? 'Fair' : r > -80 ? 'Weak' : 'Very weak';
+const radiusFor = (d, R) => R * Math.min(1, Math.log1p(d) / Math.log1p(rangeDraw));   // log scale, zooms to fit
+const nameOf = a => a.ssid && a.ssid !== '<redacted>' ? a.ssid : '';
+const realMac = b => /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/i.test(b);
 const visible = a => (!band || a.band === band) &&
-  (!filter || (a.ssid + ' ' + a.bssid).toLowerCase().includes(filter));
+  (!filter || (nameOf(a) + ' ' + a.bssid).toLowerCase().includes(filter));
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const icon = (id, extra = '') => `<svg class="i" ${extra}><use href="#i-${id}"/></svg>`;
+const dbm = r => String(r).replace('-', '\u2212');
+const fmtDist = d => d < 10 ? d.toFixed(1).replace(/\.0$/, '') : Math.round(d);
 
 // ---------- polling
 let serverNow = 0;
@@ -192,26 +290,41 @@ async function poll() {
     const r = await fetch('/api/scan', {cache: 'no-store'});
     const data = await r.json();
     aps = data.aps;
-    serverNow = data.now;
+    serverNow = data.now; source = data.source;
+    if (data.lastScan) lastScanAt = Date.now() - (data.now - data.lastScan) * 1000;
     finderTick();
     $('dot').classList.toggle('err', !!data.error);
-    $('status').textContent = `${data.source} · ${aps.length} networks · scan #${data.scans}`;
     $('err').style.display = data.error ? 'block' : 'none';
     $('err').textContent = data.error ? 'Scan problem: ' + data.error : '';
-    renderList(); renderTrack();
+    fitRange(); renderList(); renderTrack(); renderStatus();
   } catch (e) {
     $('dot').classList.add('err');
-    $('status').textContent = 'radar server not reachable';
+    $('status').textContent = 'Radar server not reachable';
   }
   setTimeout(poll, finder && finder.phase === 'hold' ? 400 : 1500);
 }
+function renderStatus() {
+  const age = lastScanAt ? Math.round((Date.now() - lastScanAt) / 1000) : null;
+  const when = age == null ? 'waiting for first scan' : age < 3 ? 'updated just now' : `updated ${age}s ago`;
+  $('status').textContent = `${source === 'demo' ? 'Demo · ' : ''}${aps.length} network${aps.length === 1 ? '' : 's'} · ${when}`;
+}
+setInterval(renderStatus, 1000);
 poll();
+
+// pick the smallest range that holds every visible network
+function fitRange() {
+  const ds = aps.filter(visible).map(a => a.distance).sort((p, q) => p - q);
+  const far = ds.length ? ds[Math.max(0, Math.ceil(ds.length * 0.85) - 1)] : 0;
+  const sel = aps.find(a => a.bssid === selected);
+  range = RANGES.find(r => r >= Math.max(far, sel ? sel.distance : 0) * 1.1) || 100;
+  $('range').textContent = `Range ${range} m` + (ds.some(d => d > range) ? ' · farther ones on the edge' : '');
+}
 
 // ---------- radar drawing
 function resize() {
   const dpr = devicePixelRatio || 1, w = cv.clientWidth;
   cv.width = cv.height = w * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  spark.width = spark.clientWidth * dpr; spark.height = 60 * dpr;
+  spark.width = spark.clientWidth * dpr; spark.height = 64 * dpr;
   sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (typeof renderTrack === 'function' && aps.length) renderTrack();   // resizing clears canvases
   if (finder) drawFlower();
@@ -219,178 +332,272 @@ function resize() {
 addEventListener('resize', resize); resize();
 
 let hits = [];
+const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
 function draw(t) {
-  const W = cv.clientWidth, c = W / 2, R = c - 22;
+  const W = cv.clientWidth, c = W / 2, R = c - 14;
+  rangeDraw += (range - rangeDraw) * (reduced ? 1 : 0.08);              // smooth zoom
   ctx.clearRect(0, 0, W, W);
 
-  // background
   const g = ctx.createRadialGradient(c, c, 0, c, c, R);
-  g.addColorStop(0, '#08301a'); g.addColorStop(1, '#03120a');
+  g.addColorStop(0, '#0a2c19'); g.addColorStop(1, '#04110a');
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c, c, R, 0, 7); ctx.fill();
 
-  // rings + labels
-  ctx.font = '10px ui-monospace,Menlo,Consolas,monospace';
-  ctx.textAlign = 'left';
-  for (const d of RINGS) {
+  // rings, with labels along the upper-right diagonal (away from the axes)
+  ctx.font = '11px ui-monospace,Menlo,Consolas,monospace';
+  let lastR = -99;
+  const boxes = [{x: c - 16, y: c - 10, w: 32, h: 34}];
+  const rings = RINGS.filter(d => d < rangeDraw * 0.98).concat([range]);
+  for (const d of rings) {
     const r = radiusFor(d, R);
-    ctx.strokeStyle = d === MAX_D ? 'rgba(77,255,143,.45)' : 'rgba(77,255,143,.16)';
+    if (r - lastR < 16 && d !== range) continue;
+    lastR = r;
+    ctx.strokeStyle = d === range ? 'rgba(120,255,170,.4)' : 'rgba(120,255,170,.13)';
     ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(c, c, r, 0, 7); ctx.stroke();
-    ctx.fillStyle = 'rgba(160,255,200,.45)';
-    ctx.fillText(d + 'm', c + 4, c - r + 12);
+    const lx = c + r * Math.SQRT1_2, ly = c - r * Math.SQRT1_2, txt = d + ' m';
+    const tw = ctx.measureText(txt).width + 6;
+    boxes.push({x: lx - 1, y: ly - 7, w: tw, h: 14});
+    ctx.fillStyle = 'rgba(4,17,10,.85)'; ctx.fillRect(lx - 1, ly - 7, tw, 14);
+    ctx.fillStyle = 'rgba(163,196,177,.85)'; ctx.textAlign = 'left'; ctx.fillText(txt, lx + 2, ly + 4);
   }
-  // crosshair + degree ticks
-  ctx.strokeStyle = 'rgba(77,255,143,.12)';
+  ctx.strokeStyle = 'rgba(120,255,170,.09)';
   ctx.beginPath(); ctx.moveTo(c - R, c); ctx.lineTo(c + R, c); ctx.moveTo(c, c - R); ctx.lineTo(c, c + R); ctx.stroke();
   for (let a = 0; a < 360; a += 10) {
-    const rad = (a - 90) * Math.PI / 180, l = a % 30 ? 5 : 10;
-    ctx.strokeStyle = 'rgba(77,255,143,.35)';
+    const rad = (a - 90) * Math.PI / 180, l = a % 30 ? 4 : 9;
+    ctx.strokeStyle = 'rgba(120,255,170,.3)';
     ctx.beginPath();
     ctx.moveTo(c + Math.cos(rad) * R, c + Math.sin(rad) * R);
     ctx.lineTo(c + Math.cos(rad) * (R - l), c + Math.sin(rad) * (R - l)); ctx.stroke();
   }
 
-  // sweep
-  const sweep = (t % SWEEP_MS) / SWEEP_MS * 360;
-  const srad = (sweep - 90) * Math.PI / 180;
-  for (let i = 0; i < 40; i++) {
-    const a0 = srad - i * 0.02, a1 = srad - (i + 1) * 0.02;
-    ctx.fillStyle = `rgba(77,255,143,${0.22 * (1 - i / 40)})`;
-    ctx.beginPath(); ctx.moveTo(c, c); ctx.arc(c, c, R, a1, a0); ctx.closePath(); ctx.fill();
+  // sweep (static when the user prefers less motion)
+  const sweep = reduced ? -1e9 : (t % SWEEP_MS) / SWEEP_MS * 360;
+  if (!reduced) {
+    const srad = (sweep - 90) * Math.PI / 180;
+    for (let i = 0; i < 40; i++) {
+      const a0 = srad - i * 0.02, a1 = srad - (i + 1) * 0.02;
+      ctx.fillStyle = `rgba(92,245,154,${0.18 * (1 - i / 40)})`;
+      ctx.beginPath(); ctx.moveTo(c, c); ctx.arc(c, c, R, a1, a0); ctx.closePath(); ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(150,255,190,.85)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(c, c); ctx.lineTo(c + Math.cos(srad) * R, c + Math.sin(srad) * R); ctx.stroke();
   }
-  ctx.strokeStyle = 'rgba(140,255,180,.9)'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(c, c); ctx.lineTo(c + Math.cos(srad) * R, c + Math.sin(srad) * R); ctx.stroke();
 
   // blips
   hits = [];
+  const pts = [];
   for (const a of aps) {
     if (!visible(a)) continue;
     const m = found[a.bssid], ang = m ? m.bearing : a.angle;
     const r = radiusFor(a.distance, R), rad = (ang - 90) * Math.PI / 180;
-    const x = c + Math.cos(rad) * r, y = c + Math.sin(rad) * r;
-    const since = ((sweep - ang + 360) % 360) / 360;           // 0 = just swept
-    const glow = Math.max(0.25, 1 - since * 0.85) * (a.age > 10 ? 0.4 : 1);
-    const col = color(a.smooth), isSel = selected === a.bssid;
-    const size = 3 + quality(a.smooth) / 25;
-    if (m) {                                   // measured: beam from you to it
-      ctx.globalAlpha = 0.6; ctx.strokeStyle = col; ctx.lineWidth = 2;
+    pts.push({a, m, ang, x: c + Math.cos(rad) * r, y: c + Math.sin(rad) * r, size: 3.5 + quality(a.smooth) / 28});
+  }
+  for (const p of pts) {
+    const {a, m, x, y, size} = p, col = color(a.smooth), isSel = selected === a.bssid;
+    const since = reduced ? 0 : ((sweep - p.ang + 360) % 360) / 360;      // 0 = just swept
+    const glow = Math.max(0.45, 1 - since * 0.6) * (a.age > 10 ? 0.45 : 1);
+    if (m) {
+      ctx.globalAlpha = 0.55; ctx.strokeStyle = col; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(c, c); ctx.lineTo(x, y); ctx.stroke();
     }
     ctx.globalAlpha = glow;
-    ctx.shadowColor = col; ctx.shadowBlur = 14 * glow;
+    ctx.shadowColor = col; ctx.shadowBlur = 10 * glow;
     ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, size, 0, 7); ctx.fill();
-    ctx.shadowBlur = 0;
+    ctx.shadowBlur = 0; ctx.globalAlpha = 1;
     if (a.connected) {
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(x, y, size + 3, 0, 7); ctx.stroke();
+      ctx.beginPath(); ctx.arc(x, y, size + 3.5, 0, 7); ctx.stroke();
     }
     if (isSel) {
-      const pr = size + 6 + (t / 120 % 10);
-      ctx.globalAlpha = 1 - (t / 120 % 10) / 10;
-      ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, pr, 0, 7); ctx.stroke();
-      ctx.globalAlpha = 1;
+      const k = reduced ? 0.5 : (t / 120 % 10) / 10;
+      ctx.globalAlpha = 1 - k; ctx.strokeStyle = col; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(x, y, size + 6 + k * 10, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
     }
-    if (glow > 0.5 || isSel) {
-      ctx.globalAlpha = isSel ? 1 : glow;
-      ctx.fillStyle = '#d9ffe6'; ctx.font = '11px system-ui,sans-serif';
-      const left = x > c;  // put labels on the inner side so they never clip
-      ctx.textAlign = left ? 'right' : 'left';
-      ctx.fillText((a.ssid || '‹hidden›').slice(0, 18), left ? x - size - 4 : x + size + 4, y + 4);
-      ctx.textAlign = 'left';
-    }
-    ctx.globalAlpha = 1;
-    hits.push({x, y, r: size + 8, bssid: a.bssid});
+    hits.push({x, y, r: Math.max(size + 8, 14), bssid: a.bssid});
   }
+
+  // labels: most important first, skip any that would overlap a label or another dot
+  ctx.font = '12.5px system-ui,-apple-system,sans-serif';
+  const order = pts.slice().sort((p, q) =>
+    (q.a.bssid === selected) - (p.a.bssid === selected) || q.a.connected - p.a.connected || q.a.smooth - p.a.smooth);
+  let shown = 0;
+  for (const p of order) {
+    const isSel = p.a.bssid === selected;
+    if (shown >= 10 && !isSel) break;
+    const txt = (nameOf(p.a) || 'Hidden').slice(0, 20), w = ctx.measureText(txt).width + 8, h = 17, gap = p.size + 5;
+    const cands = [
+      {x: p.x + gap, y: p.y - h / 2}, {x: p.x - gap - w, y: p.y - h / 2},
+      {x: p.x - w / 2, y: p.y - gap - h}, {x: p.x - w / 2, y: p.y + gap}];
+    const ok = cands.find(b => {
+      b.w = w; b.h = h;
+      if (b.x < 2 || b.y < 2 || b.x + w > W - 2 || b.y + h > W - 2) return false;
+      if (boxes.some(o => overlap(o, b))) return false;
+      return !pts.some(o => o !== p && overlap(b, {x: o.x - o.size, y: o.y - o.size, w: o.size * 2, h: o.size * 2}));
+    });
+    if (!ok && !isSel) continue;
+    const b = ok || cands[0]; b.w = w; b.h = h;
+    boxes.push(b); shown++;
+    ctx.fillStyle = isSel ? 'rgba(15,38,26,.95)' : 'rgba(4,17,10,.78)';
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(b.x, b.y, w, h, 4) : ctx.rect(b.x, b.y, w, h); ctx.fill();
+    ctx.fillStyle = isSel ? '#fff' : nameOf(p.a) ? '#e6f5ec' : '#a3c4b1';
+    ctx.textAlign = 'left'; ctx.fillText(txt, b.x + 4, b.y + 12.5);
+  }
+
   // you
-  ctx.fillStyle = '#fff'; ctx.shadowColor = '#fff'; ctx.shadowBlur = 10;
-  ctx.beginPath(); ctx.arc(c, c, 4, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
-  ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.font = '10px ui-monospace,monospace';
-  ctx.fillText('YOU', c + 7, c + 14);
+  ctx.fillStyle = '#fff'; ctx.shadowColor = '#fff'; ctx.shadowBlur = 8;
+  ctx.beginPath(); ctx.arc(c, c, 4.5, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+  ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.font = '600 11px system-ui,sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('You', c, c + 19);
 
   beep(t);
   requestAnimationFrame(draw);
 }
 requestAnimationFrame(draw);
 
-cv.addEventListener('click', e => {
+function hitAt(e) {
   const b = cv.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
   let best = null, bd = 1e9;
   for (const h of hits) { const d = Math.hypot(h.x - x, h.y - y); if (d < h.r && d < bd) { bd = d; best = h; } }
-  if (best) select(best.bssid);
+  return {best, x, y};
+}
+cv.addEventListener('click', e => { const {best} = hitAt(e); if (best) select(best.bssid); });
+cv.addEventListener('mousemove', e => {
+  const {best} = hitAt(e), tip = $('tip');
+  const a = best && aps.find(x => x.bssid === best.bssid);
+  cv.style.cursor = a ? 'pointer' : 'crosshair';
+  if (!a) { tip.style.display = 'none'; return; }
+  tip.innerHTML = `<b>${esc(nameOf(a) || 'Hidden network')}</b><span class="num">${dbm(a.rssi)} dBm</span><span> · ~${fmtDist(a.distance)} m · ch ${a.channel ?? '?'}</span>`;
+  tip.style.left = best.x + 'px'; tip.style.top = best.y + 'px'; tip.style.display = 'block';
 });
+cv.addEventListener('mouseleave', () => $('tip').style.display = 'none');
 
 // ---------- list
 function bars(r) {
-  const n = Math.ceil(quality(r) / 25), col = color(r);
-  return `<span class="bars" style="--c:${col}">` +
-    [5, 8, 12, 16].map((h, i) => `<i class="${i < n ? 'f' : ''}" style="height:${h}px"></i>`).join('') + '</span>';
+  const n = Math.max(1, Math.ceil(quality(r) / 25)), col = color(r);
+  return `<span class="bars" style="--c:${col}" aria-hidden="true">` +
+    [6, 9, 13, 18].map((h, i) => `<i class="${i < n ? 'f' : ''}" style="height:${h}px"></i>`).join('') + '</span>';
+}
+function rowHtml(a, perCh) {
+  const nm = nameOf(a), others = (perCh[a.channel] || 1) - 1;
+  const meta = [`ch ${a.channel ?? '?'}`, a.band, a.security].filter(Boolean).map(esc).join(' · ') +
+    (others >= 3 ? ` · <span class="busy">busy channel (${others} others)</span>` : others ? ` · ${others} other${others > 1 ? 's' : ''} on ch` : '');
+  return `
+    <button class="row ${selected === a.bssid ? 'sel' : ''} ${a.connected ? 'conn' : ''}" data-b="${esc(a.bssid)}"
+      aria-label="${esc((nm || 'Hidden network') + ', ' + a.rssi + ' dBm' + (a.connected ? ', connected' : ''))}">
+      ${bars(a.smooth)}
+      <span style="min-width:0">
+        <span class="name"><span class="t">${nm ? esc(nm) : '<em>Hidden network</em>'}</span>${a.connected ? '<span class="chip">Connected</span>' : ''}</span>
+        <span class="meta" style="display:block">${meta}</span>
+      </span>
+      <span class="rssi num" style="color:${color(a.smooth)}">${dbm(a.rssi)} dBm<small>${qualWord(a.smooth)} · ~${fmtDist(a.distance)} m</small></span>
+    </button>`;
 }
 function renderList() {
   const shown = aps.filter(visible);
-  $('list').innerHTML = shown.length ? shown.map(a => `
-    <div class="row ${selected === a.bssid ? 'sel' : ''}" data-b="${esc(a.bssid)}">
-      ${bars(a.smooth)}
-      <div style="min-width:0">
-        <div class="name ${a.ssid ? '' : 'hidden'}">${a.connected ? '● ' : ''}${esc(a.ssid || 'Hidden network')}</div>
-        <div class="meta">${a.connected ? 'CONNECTED · ' : ''}${esc(a.bssid)} · ch ${a.channel ?? '?'} · ${esc(a.band)}${a.security ? ' · ' + esc(a.security) : ''}</div>
-      </div>
-      <div class="rssi" style="color:${color(a.smooth)}">${a.rssi} dBm<small>~${a.distance} m</small></div>
-    </div>`).join('') : '<div class="empty">No networks found yet…</div>';
+  const perCh = {};
+  for (const a of aps) if (a.channel != null) perCh[a.channel] = (perCh[a.channel] || 0) + 1;
+  const cmp = {
+    sig: (p, q) => q.smooth - p.smooth,
+    name: (p, q) => (nameOf(p) || '\uffff').localeCompare(nameOf(q) || '\uffff'),
+    ch: (p, q) => (p.channel ?? 999) - (q.channel ?? 999) || q.smooth - p.smooth,
+  }[sortBy];
+  const conn = shown.filter(a => a.connected), rest = shown.filter(a => !a.connected).sort(cmp);
+  $('count').textContent = `${shown.length} network${shown.length === 1 ? '' : 's'}`;
+  const busy = Object.entries(perCh).sort((p, q) => q[1] - p[1])[0];
+  $('busy').textContent = busy && busy[1] > 2 ? `Busiest: ch ${busy[0]} (${busy[1]})` : '';
+
+  const hidden = aps.filter(a => !nameOf(a)).length;
+  const onMac = /CoreWLAN|system_profiler/.test(source);
+  $('macHint').style.display = onMac && aps.length && hidden >= aps.length / 2 ? 'block' : 'none';
+  $('macHint').innerHTML = 'macOS is hiding network names. To show them, open <b>System Settings → Privacy &amp; Security → Location Services</b>, turn on <b>Terminal</b>, then restart the radar.';
+
+  const list = $('list'), focusB = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.b;
+  list.innerHTML = shown.length
+    ? conn.map(a => rowHtml(a, perCh)).join('') + (conn.length && rest.length ? '<div class="divider">Nearby</div>' : '') + rest.map(a => rowHtml(a, perCh)).join('')
+    : `<div class="empty">${aps.length ? 'No networks match your search.' : 'Scanning for networks…'}</div>`;
+  if (focusB) { const el = list.querySelector(`[data-b="${CSS.escape(focusB)}"]`); if (el) el.focus({preventScroll: true}); }
 }
 $('list').addEventListener('click', e => { const r = e.target.closest('.row'); if (r) select(r.dataset.b); });
-$('q').addEventListener('input', e => { filter = e.target.value.trim().toLowerCase(); renderList(); });
-$('band').addEventListener('change', e => { band = e.target.value; renderList(); });
+$('q').addEventListener('input', e => { filter = e.target.value.trim().toLowerCase(); fitRange(); renderList(); });
+$('band').addEventListener('change', e => { band = e.target.value; fitRange(); renderList(); });
+$('sort').addEventListener('change', e => { sortBy = e.target.value; renderList(); });
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (finder) closeFinder(); else if (selected) select(selected);
+});
 
 // ---------- tracker
 function select(b) {
   selected = selected === b ? null : b;
   if (finder && finder.bssid !== selected) closeFinder();
   renderList(); renderTrack();
+  if (selected && innerWidth <= 860) $('track').scrollIntoView({behavior: reduced ? 'auto' : 'smooth', block: 'start'});
 }
 $('close').onclick = () => select(selected);
 $('sound').onclick = () => {
   soundOn = !soundOn;
   if (soundOn && !audio) audio = new (window.AudioContext || window.webkitAudioContext)();
   $('sound').classList.toggle('on', soundOn);
-  $('sound').textContent = soundOn ? '🔊 Sound' : '🔈 Sound';
+  $('sound').setAttribute('aria-pressed', soundOn);
+  $('sound').innerHTML = icon(soundOn ? 'sound-on' : 'sound') + (soundOn ? 'Sound on' : 'Sound');
 };
+
+function renderIdle() {
+  const c = aps.find(a => a.connected);
+  $('iName').textContent = c ? (nameOf(c) || 'Hidden network') + ' · ' + dbm(c.rssi) + ' dBm' : aps.length ? 'Not connected to WiFi' : 'Looking for networks…';
+  $('iText').innerHTML = c
+    ? `${qualWord(c.smooth)} signal, about ${fmtDist(c.distance)} m away. <a href="#" id="trackConn" style="color:var(--phos)">Track it</a> to find the best spot, or pick any network.`
+    : 'Pick any network on the radar or in the list to track its signal as you walk.';
+  const l = $('trackConn'); if (l) l.onclick = e => { e.preventDefault(); select(c.bssid); };
+}
 
 function renderTrack() {
   const a = aps.find(x => x.bssid === selected);
   $('track').classList.toggle('show', !!a);
-  if (!a) return;
+  $('idle').style.display = a ? 'none' : 'block';
+  if (!a) return renderIdle();
   const col = color(a.smooth), q = quality(a.smooth);
-  $('tName').textContent = a.ssid || 'Hidden network';
-  $('tMeta').textContent = `${a.bssid} · ch ${a.channel ?? '?'} · ${a.band} · ~${a.distance} m`;
-  $('tRssi').textContent = a.rssi + ' dBm';
+  $('tLabel').textContent = a.connected ? 'Tracking your connection' : 'Tracking';
+  $('tName').textContent = nameOf(a) || 'Hidden network';
+  $('tMeta').textContent = [realMac(a.bssid) ? a.bssid : '', `ch ${a.channel ?? '?'}`, a.band, a.security].filter(Boolean).join(' · ');
+  $('tRssi').innerHTML = `${dbm(a.rssi)}<small>dBm</small>`;
   $('tRssi').style.color = col;
+  $('tQual').textContent = qualWord(a.smooth); $('tQual').style.color = col;
+  $('tDist').textContent = `about ${fmtDist(a.distance)} m away`;
   $('tBar').style.width = q + '%'; $('tBar').style.background = col;
 
-  const h = a.history, n = h.length;
+  const h = a.history, n = h.length, tr = $('tTrend');
   if (n >= 4) {
     const recent = (h[n - 1] + h[n - 2]) / 2, before = (h[n - 3] + h[n - 4]) / 2, d = recent - before;
-    $('tTrend').textContent = d > 1.5 ? '▲ GETTING WARMER' : d < -1.5 ? '▼ GETTING COLDER' : '■ STEADY';
-    $('tTrend').style.color = d > 1.5 ? 'var(--strong)' : d < -1.5 ? 'var(--weak)' : 'var(--dim)';
-  } else $('tTrend').textContent = 'collecting samples…';
+    tr.innerHTML = d > 1.5 ? icon('up') + 'Getting stronger: you are moving closer'
+      : d < -1.5 ? icon('down') + 'Getting weaker: you are moving away' : icon('flat') + 'Steady';
+    tr.style.color = d > 1.5 ? 'var(--strong)' : d < -1.5 ? 'var(--weak)' : 'var(--ink-2)';
+  } else { tr.textContent = 'Collecting readings…'; tr.style.color = 'var(--ink-2)'; }
 
-  // sparkline
-  const W = spark.clientWidth, H = 60, dpr = devicePixelRatio || 1;
+  // sparkline with dBm guide lines
+  const W = spark.clientWidth, H = 64, dpr = devicePixelRatio || 1;
   if (spark.width !== Math.round(W * dpr)) { spark.width = W * dpr; spark.height = H * dpr; sctx.setTransform(dpr, 0, 0, dpr, 0, 0); }
   sctx.clearRect(0, 0, W, H);
-  sctx.strokeStyle = 'rgba(77,255,143,.12)';
-  for (const v of [-40, -60, -80]) { const y = H - (v + 100) / 70 * H; sctx.beginPath(); sctx.moveTo(0, y); sctx.lineTo(W, y); sctx.stroke(); }
+  sctx.font = '10.5px ui-monospace,monospace'; sctx.textAlign = 'right';
+  for (const v of [-40, -60, -80]) {
+    const y = H - (v + 100) / 70 * H;
+    sctx.strokeStyle = 'rgba(120,255,170,.1)'; sctx.beginPath(); sctx.moveTo(0, y); sctx.lineTo(W - 28, y); sctx.stroke();
+    sctx.fillStyle = 'rgba(125,158,139,.9)'; sctx.fillText(v, W, y + 3.5);
+  }
   if (n > 1) {
-    sctx.strokeStyle = col; sctx.lineWidth = 2; sctx.beginPath();
-    h.forEach((v, i) => { const x = i / 39 * W, y = H - (Math.max(-100, Math.min(-30, v)) + 100) / 70 * H; i ? sctx.lineTo(x, y) : sctx.moveTo(x, y); });
+    const PW = W - 32;
+    sctx.strokeStyle = col; sctx.lineWidth = 2; sctx.lineJoin = 'round'; sctx.beginPath();
+    h.forEach((v, i) => { const x = i / 39 * PW, y = H - (Math.max(-100, Math.min(-30, v)) + 100) / 70 * H; i ? sctx.lineTo(x, y) : sctx.moveTo(x, y); });
     sctx.stroke();
   }
 
   $('tHint').textContent = a.live
-    ? "Live: you're connected to this network, so the reading updates every second. Walk slowly; the closer the number is to 0, the closer you are."
-    : 'Updates with each scan (every few seconds). Walk slowly; the closer the number is to 0, the closer you are. Turn on sound and it beeps faster as you get closer.';
+    ? 'Live reading, updated every second. Walk slowly: the closer the number gets to 0, the closer you are.'
+    : 'Updates with each scan, every few seconds. Walk slowly: the closer the number gets to 0, the closer you are. Turn on Sound and it beeps faster as you get closer.';
   const m = found[a.bssid];
-  $('tDir').style.display = m ? 'block' : 'none';
-  if (m) $('tDir').textContent = '🧭 ' + relText(m.bearing) + ' (' + m.conf + ' confidence)';
-  $('findDir').textContent = m ? '🧭 Find direction again' : '🧭 Find direction';
+  $('tDir').style.display = m ? 'flex' : 'none';
+  if (m) $('tDir').innerHTML = icon('target') + esc(relText(m.bearing)) + ` <span style="color:var(--ink-2);font-weight:400">(${m.conf.toLowerCase()} confidence)</span>`;
+  $('findDir').querySelector('span').textContent = m ? 'Find direction again' : 'Find direction';
 }
 
 // Geiger-style beeps: faster & higher as signal gets stronger
@@ -416,9 +623,9 @@ const BINS = 8, STEP_DEG = 360 / BINS;
 
 function relText(b) {
   const d = ((b + 540) % 360) - 180, n = Math.round(Math.abs(d));
-  if (Math.abs(d) <= 20) return '▲ Straight ahead of where you started';
-  if (Math.abs(d) >= 160) return '▼ Behind where you started';
-  return d > 0 ? `↻ ${n}° to the RIGHT of where you started` : `↺ ${n}° to the LEFT of where you started`;
+  if (Math.abs(d) <= 20) return 'Straight ahead of where you started';
+  if (Math.abs(d) >= 160) return 'Behind where you started';
+  return d > 0 ? `${n}° to the right of where you started` : `${n}° to the left of where you started`;
 }
 
 function finderResult(vals) {
@@ -441,9 +648,9 @@ function startFinder() {
   if (!a) return;
   finder = {bssid: a.bssid, step: 0, vals: Array(BINS).fill(null), phase: 'ready', live: a.live};
   $('finder').classList.add('show');
-  $('fName').textContent = a.ssid || 'Hidden network';
+  $('fName').textContent = nameOf(a) || 'Hidden network';
   renderFinder();
-  $('finder').scrollIntoView({behavior: 'smooth', block: 'nearest'});
+  $('finder').scrollIntoView({behavior: reduced ? 'auto' : 'smooth', block: 'nearest'});
 }
 function closeFinder() { finder = null; $('finder').classList.remove('show'); }
 
@@ -489,30 +696,32 @@ function click() {
 
 function renderFinder() {
   if (!finder) return;
-  const f = finder, step = `${Math.min(f.step + 1, BINS)}/${BINS}`;
+  const f = finder, step = `step ${Math.min(f.step + 1, BINS)} of ${BINS}`;
   const how = 'Hold the laptop in front of you, screen facing you, and turn your whole body. Your body blocks WiFi, so the signal is strongest when you face the router.';
   const slow = f.live ? '' : " This network isn't read live, so each step waits for the next scan (a few seconds). Your connected network is faster and more accurate.";
+  $('fSteps').innerHTML = Array.from({length: BINS}, (_, i) =>
+    `<i class="${i < f.step ? 'done' : i === f.step && f.phase !== 'done' ? 'now' : ''}"></i>`).join('');
   $('fGo').disabled = f.phase === 'hold';
   if (f.phase === 'ready') {
-    $('fMsg').textContent = 'FACE ANY DIRECTION';
-    $('fSub').textContent = 'This will be "straight ahead". ' + how + slow;
+    $('fMsg').textContent = 'Face any direction';
+    $('fSub').textContent = 'That becomes "straight ahead". ' + how + slow;
     $('fGo').textContent = "I'm ready";
   } else if (f.phase === 'turn') {
-    $('fMsg').textContent = `↻ TURN 45° RIGHT  ·  ${step}`;
-    $('fSub').textContent = 'Turn an eighth of a circle to your right (the white wedge), then click. ' + how;
+    $('fMsg').textContent = `Turn 45° to your right · ${step}`;
+    $('fSub').textContent = 'Turn an eighth of a circle (the white wedge), then click. ' + how;
     $('fGo').textContent = "I'm facing it";
   } else if (f.phase === 'hold') {
     const waited = (performance.now() - f.holdWall) / 1000;
-    $('fMsg').textContent = `✋ HOLD STILL…  ${step}`;
+    $('fMsg').textContent = `Hold still… ${step}`;
     $('fSub').textContent = waited > 12
-      ? 'Still waiting for a fresh reading. Is the radar still scanning? (status at the top)'
-      : 'Waiting for a reading taken now that you have turned.' + slow;
+      ? 'Still waiting for a fresh reading. Is the radar still scanning? Check the status at the top.'
+      : 'Waiting for a reading taken after you turned.' + slow;
   } else {
     const r = f.res;
-    $('fMsg').textContent = relText(r.bearing).toUpperCase();
-    $('fSub').textContent = `Confidence ${r.conf} (signal changed ${r.spread.toFixed(0)} dB as you turned). ` +
-      (r.conf === 'LOW' ? 'Barely any change: try again away from walls and big metal objects. ' : '') +
-      'Face your starting direction, turn that way and walk; watch the dBm climb. Sweep again after a few metres.';
+    $('fMsg').textContent = relText(r.bearing);
+    $('fSub').textContent = `${r.conf[0] + r.conf.slice(1).toLowerCase()} confidence: the signal changed ${r.spread.toFixed(0)} dB as you turned. ` +
+      (r.conf === 'LOW' ? 'That is barely any change. Try again away from walls and large metal objects. ' : '') +
+      'Face your starting direction, turn that way and walk while you watch the dBm climb. Sweep again after a few metres.';
     $('fGo').textContent = 'Sweep again';
   }
   drawFlower();
@@ -523,23 +732,23 @@ function drawFlower() {
   if (!W) return;
   if (el.width !== Math.round(W * dpr)) { el.width = el.height = W * dpr; }
   const g = el.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const c = W / 2, R = c - 18, f = finder;
+  const c = W / 2, R = c - 20, f = finder;
   g.clearRect(0, 0, W, W);
-  g.strokeStyle = 'rgba(77,255,143,.25)'; g.lineWidth = 1;
+  g.strokeStyle = 'rgba(120,255,170,.25)'; g.lineWidth = 1;
   g.beginPath(); g.arc(c, c, R, 0, 7); g.stroke();
   const half = STEP_DEG / 2 * Math.PI / 180;
   for (let i = 0; i < BINS; i++) {
     const mid = (i * STEP_DEG - 90) * Math.PI / 180, v = f.vals[i];
     const r = v == null ? R : R * (0.22 + 0.78 * quality(v) / 100);
     g.beginPath(); g.moveTo(c, c); g.arc(c, c, r, mid - half + 0.03, mid + half - 0.03); g.closePath();
-    g.fillStyle = v == null ? 'rgba(77,255,143,.06)' : color(v) + 'b0'; g.fill();
-    if ((f.phase === 'turn' || f.phase === 'hold' || f.phase === 'ready') && i === f.step) {
-      g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 2;
+    g.fillStyle = v == null ? 'rgba(120,255,170,.06)' : color(v) + 'b0'; g.fill();
+    if (f.phase !== 'done' && i === f.step) {
+      g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 2;
       g.beginPath(); g.moveTo(c, c); g.arc(c, c, R, mid - half + 0.03, mid + half - 0.03); g.closePath(); g.stroke();
     }
   }
-  g.fillStyle = '#d9ffe6'; g.font = '11px ui-monospace,monospace'; g.textAlign = 'center';
-  g.fillText('START ↑', c, 11);
+  g.fillStyle = '#e6f5ec'; g.font = '600 12px system-ui,sans-serif'; g.textAlign = 'center';
+  g.fillText('Start ↑', c, 12);
   if (f.phase === 'done') {                      // arrow toward the router
     const a = (f.res.bearing - 90) * Math.PI / 180, ux = Math.cos(a), uy = Math.sin(a);
     const tx = c + ux * R * 0.95, ty = c + uy * R * 0.95;
@@ -550,14 +759,14 @@ function drawFlower() {
     g.lineTo(tx - ux * 12 - uy * 11, ty - uy * 12 + ux * 11);
     g.lineTo(tx - ux * 12 + uy * 11, ty - uy * 12 - ux * 11); g.closePath(); g.fill();
   }
-  g.fillStyle = '#04120a'; g.beginPath(); g.arc(c, c, 16, 0, 7); g.fill();
-  g.strokeStyle = 'rgba(77,255,143,.5)'; g.lineWidth = 1; g.stroke();
+  g.fillStyle = '#050f0a'; g.beginPath(); g.arc(c, c, 17, 0, 7); g.fill();
+  g.strokeStyle = 'rgba(120,255,170,.5)'; g.lineWidth = 1; g.stroke();
   if (f.phase === 'hold') {                      // spinner while waiting for the reading
-    const t = performance.now() / 300;
-    g.strokeStyle = '#4dff8f'; g.lineWidth = 4;
-    g.beginPath(); g.arc(c, c, 20, t, t + 1.8); g.stroke();
+    const t = reduced ? 0 : performance.now() / 300;
+    g.strokeStyle = '#5cf59a'; g.lineWidth = 4;
+    g.beginPath(); g.arc(c, c, 21, t, t + 1.8); g.stroke();
   }
-  g.fillStyle = '#d9ffe6'; g.font = '10px ui-monospace,monospace'; g.fillText('YOU', c, c + 4);
+  g.fillStyle = '#e6f5ec'; g.font = '600 11px system-ui,sans-serif'; g.fillText('You', c, c + 4);
 }
 (function spin() { if (finder && finder.phase === 'hold') drawFlower(); requestAnimationFrame(spin); })();
 
@@ -577,7 +786,7 @@ async function version(check) {
     myVersion = v.version;
     $('ver').textContent = `WiFi Radar for PC · ${v.versionName}`;
     const prev = +(store('radarVersion') || 0);
-    if (prev && v.version > prev) { toast(`✓ Updated to ${v.versionName}`); $('ver').textContent += ' · just updated ✓'; }
+    if (prev && v.version > prev) { toast(`Updated to ${v.versionName}`); $('ver').textContent += ' · just updated'; }
     if (v.version) store('radarVersion', String(v.version));
     showUpdate(v);
     return v;
@@ -588,7 +797,7 @@ function showUpdate(v) {
   const u = v.update;
   $('upd').classList.toggle('show', !!u && store('radarDismiss') !== String(u && u.version) || updating);
   if (u) {
-    $('updTitle').textContent = `⬆ Update available: build ${u.version}`;
+    $('updTitle').textContent = `Update available: build ${u.version}`;
     $('updNotes').textContent = u.notes || 'A newer version of WiFi Radar is ready.';
   }
   $('updBar').style.display = updating ? 'block' : 'none';
@@ -609,7 +818,7 @@ $('checkUpd').onclick = async () => {
   store('radarDismiss', '');
   const v = await version(true);
   $('checkUpd').disabled = false;
-  $('checkUpd').textContent = !v || v.state === 'error' ? 'Offline? Try again' : v.update ? 'Check for updates' : 'Up to date ✓';
+  $('checkUpd').textContent = !v || v.state === 'error' ? 'Offline? Try again' : v.update ? 'Check for updates' : 'Up to date';
 };
 version(false);
 setInterval(() => version(false), 60000);

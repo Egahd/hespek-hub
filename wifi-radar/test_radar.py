@@ -145,7 +145,7 @@ class Updates(unittest.TestCase):
             for f in ("radar.py", "index.html"):
                 shutil.copy(os.path.join(old_here, f), tmp)
             new_src = read(radar.__file__).replace("VERSION = 0 ", "VERSION = 9 ", 1)
-            new_html = read(os.path.join(old_here, "index.html")).replace("WIFI RADAR", "WIFI RADAR 9")
+            new_html = read(os.path.join(old_here, "index.html")).replace("Radar server not reachable", "Radar server not reachable 9")
             served = {"radar.py": new_src, "index.html": new_html}
             radar.HERE = tmp
             u = radar.Updater(enabled=False)
@@ -156,7 +156,7 @@ class Updates(unittest.TestCase):
             u.apply()
             self.assertEqual(u.state, "restarting", u.error)
             self.assertIn("VERSION = 9 ", read(os.path.join(tmp, "radar.py")))
-            self.assertIn("WIFI RADAR 9", read(os.path.join(tmp, "index.html")))
+            self.assertIn("Radar server not reachable 9", read(os.path.join(tmp, "index.html")))
             self.assertIn("VERSION = 0 ", read(os.path.join(tmp, "radar.py.bak")))   # previous kept
             import time
             for _ in range(50):                  # restart is scheduled ~0.8 s later
