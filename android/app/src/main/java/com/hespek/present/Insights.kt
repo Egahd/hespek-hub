@@ -100,7 +100,7 @@ private fun buildApps(c: Context, events: List<Prefs.Event>): List<AppRow> {
 }
 
 @Composable
-fun Insights(onBack: (() -> Unit)? = null) {
+fun Insights(onBack: (() -> Unit)? = null, onBadges: (() -> Unit)? = null) {
     val c = LocalContext.current
     val events = remember { Prefs.events(c) }
     val week = remember(events) { buildWeek(events) }
@@ -115,8 +115,12 @@ fun Insights(onBack: (() -> Unit)? = null) {
             .padding(horizontal = 18.dp, vertical = 16.dp),
     ) {
         if (onBack != null) TextButton(onClick = onBack) { Text("← Back", color = P.Leaf) }
-        Text("Insights", color = P.Text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+        Text("Insights", color = P.Text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Fredoka)
         Spacer(Modifier.height(12.dp))
+        LevelCard(0)
+        Spacer(Modifier.height(12.dp))
+        BadgeStrip(0) { onBadges?.invoke() }
+        Spacer(Modifier.height(16.dp))
 
         // Hero number
         if (backPct == null) {
@@ -125,7 +129,7 @@ fun Insights(onBack: (() -> Unit)? = null) {
                     IconBadge(Icons.Rounded.QueryStats, P.Sky, 56.dp)
                     Spacer(Modifier.width(14.dp))
                     Column {
-                        Text("Nothing to show yet", color = P.Text, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                        Text("Nothing to show yet", color = P.Text, fontSize = 20.sp, fontWeight = FontWeight.Black, fontFamily = Fredoka)
                         Text(
                             "Turn on the Mindful gate and open a guarded app. Your stats fill in from the first pause.",
                             color = P.Muted, fontSize = 14.sp, lineHeight = 19.sp,
@@ -135,7 +139,7 @@ fun Insights(onBack: (() -> Unit)? = null) {
             }
         } else {
             Card {
-                Text("$backPct%", color = P.Leaf, fontSize = 56.sp, fontWeight = FontWeight.Black)
+                Text("$backPct%", color = P.Leaf, fontSize = 56.sp, fontWeight = FontWeight.Black, fontFamily = Fredoka)
                 Text("of pauses this week ended with you choosing not to open the app.", color = P.Muted, fontSize = 14.sp)
             }
         }

@@ -70,12 +70,17 @@ object P {
 
     private fun pick(light: Long, night: Long) = Color(if (dark) night else light)
 
-    val Bg get() = pick(0xFFFFF7E8, 0xFF17130F)          // warm cream / warm near-black
-    val Surface get() = pick(0xFFFFFFFF, 0xFF241E18)     // cards
-    val SurfaceHi get() = pick(0xFFFFEFD3, 0xFF2F271F)   // tinted card / selected
-    val Line get() = pick(0xFFF0E2C8, 0xFF3A3027)        // card edge + 3D ledge
-    val Text get() = pick(0xFF2B2118, 0xFFF6EEE3)
-    val Muted get() = pick(0xFF7A6A5C, 0xFFB9A996)
+    // Living garden (see android/design.md). Day = warm paper under a sky; night = the night garden.
+    val Bg get() = pick(0xFFF6EFE1, 0xFF151A31)          // linen / night sky
+    val Surface get() = pick(0xFFFFF6E4, 0xFF262B47)     // paper panels, seed packets
+    val SurfaceHi get() = pick(0xFFF1E4C8, 0xFF30365A)   // pressed / selected paper
+    val Line get() = pick(0xFFE4D2B0, 0xFF3B4170)        // paper edge + ledge
+    val Text get() = pick(0xFF2E2216, 0xFFF4EBDD)
+    val Muted get() = pick(0xFF7A6652, 0xFFB8A68F)
+    val Wood = Color(0xFFB07A45)                         // wooden signs
+    val WoodDark = Color(0xFF7C5230)
+    /** The sun: the one sharp accent (main action, rewards). Ink text on it. */
+    val Gold = Color(0xFFF2B33D)
     val OnPrimary = Color.White
     /** Dark text for yellow/orange fills, in both themes. */
     val Ink = Color(0xFF2B2118)
@@ -83,7 +88,7 @@ object P {
     /** Button and selected-chip fill (white text on it in both themes). */
     val Primary = Color(0xFF15803D)
     /** Green for links and highlights (readable on the background in each theme). */
-    val Leaf get() = pick(0xFF15803D, 0xFF3DCB72)
+    val Leaf get() = pick(0xFF3F7A3A, 0xFF8FD07A)
     val LeafDeep = Color(0xFF22A55B)                     // bright green fills, bars
     val Sun get() = pick(0xFFC2410C, 0xFFFF9A5C)         // orange text (warnings, streak)
     val Orange = Color(0xFFFF7A2F)                       // fills, with Ink text
@@ -125,6 +130,15 @@ object AppTheme {
 fun Color.darker(f: Float = 0.75f) = Color(red * f, green * f, blue * f, alpha)
 
 /** Nunito: rounded, friendly, very legible (SIL Open Font License). */
+/** Fredoka: rounded, hand-lettered feel for titles, numbers and buttons (SIL OFL). */
+val Fredoka = FontFamily(
+    Font(R.font.fredoka_semibold, FontWeight.SemiBold),
+    Font(R.font.fredoka_semibold, FontWeight.Medium),
+    Font(R.font.fredoka_bold, FontWeight.Bold),
+    Font(R.font.fredoka_bold, FontWeight.ExtraBold),
+    Font(R.font.fredoka_bold, FontWeight.Black),
+)
+
 val Nunito = FontFamily(
     Font(R.font.nunito_regular, FontWeight.Normal),
     Font(R.font.nunito_semibold, FontWeight.Medium),
@@ -136,10 +150,11 @@ val Nunito = FontFamily(
 
 private val AppTypography = Typography().let { t ->
     fun TextStyle.n() = copy(fontFamily = Nunito)
+    fun TextStyle.d() = copy(fontFamily = Fredoka)
     Typography(
-        displayLarge = t.displayLarge.n(), displayMedium = t.displayMedium.n(), displaySmall = t.displaySmall.n(),
-        headlineLarge = t.headlineLarge.n(), headlineMedium = t.headlineMedium.n(), headlineSmall = t.headlineSmall.n(),
-        titleLarge = t.titleLarge.n(), titleMedium = t.titleMedium.n(), titleSmall = t.titleSmall.n(),
+        displayLarge = t.displayLarge.d(), displayMedium = t.displayMedium.d(), displaySmall = t.displaySmall.d(),
+        headlineLarge = t.headlineLarge.d(), headlineMedium = t.headlineMedium.d(), headlineSmall = t.headlineSmall.d(),
+        titleLarge = t.titleLarge.d(), titleMedium = t.titleMedium.n(), titleSmall = t.titleSmall.n(),
         bodyLarge = t.bodyLarge.n().copy(fontWeight = FontWeight.SemiBold), bodyMedium = t.bodyMedium.n(), bodySmall = t.bodySmall.n(),
         labelLarge = t.labelLarge.n(), labelMedium = t.labelMedium.n(), labelSmall = t.labelSmall.n(),
     )
@@ -182,8 +197,8 @@ fun ChunkyButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    color: Color = P.Primary,
-    contentColor: Color = P.OnPrimary,
+    color: Color = P.Gold,
+    contentColor: Color = P.Ink,
     height: Dp = 56.dp,
     enabled: Boolean = true,
     icon: ImageVector? = null,
@@ -219,7 +234,7 @@ fun ChunkyButton(
                 }
                 Text(
                     text, color = if (enabled) contentColor else P.Muted, fontSize = 17.sp,
-                    fontWeight = FontWeight.Black, textAlign = TextAlign.Center, letterSpacing = 0.3.sp,
+                    fontWeight = FontWeight.Bold, fontFamily = Fredoka, textAlign = TextAlign.Center,
                 )
             }
         }
@@ -256,7 +271,7 @@ fun ChunkyOutline(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
                     Icon(icon, contentDescription = null, tint = P.Text, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
                 }
-                Text(text, color = P.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Text(text, color = P.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = Fredoka, textAlign = TextAlign.Center)
             }
         }
     }
@@ -293,25 +308,19 @@ fun IconBadge(
     tint: Color = Color.White,
     shape: Shape = RoundedCornerShape(size * 0.32f),
 ) {
+    // Flat and soft: a pale wash of the colour with the icon in it (design.md: no glossy badges).
     Box(
-        Modifier
-            .size(size)
-            .clip(shape)
-            .background(Brush.verticalGradient(listOf(color.lighter(), color, color.darker(0.88f)))),
+        Modifier.size(size).clip(shape).background(color.copy(alpha = if (P.dark) 0.28f else 0.2f)),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            Modifier.align(Alignment.TopCenter).padding(top = size * 0.08f)
-                .size(width = size * 0.62f, height = size * 0.18f)
-                .clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.22f))
-        )
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.56f))
+        val ink = if (tint == Color.White) (if (P.dark) color.lighter(0.35f) else color.darker(0.78f)) else tint
+        Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(size * 0.56f))
     }
 }
 
 fun Color.lighter(f: Float = 0.25f) = Color(red + (1 - red) * f, green + (1 - green) * f, blue + (1 - blue) * f, alpha)
 
-/** Coloured tile with an icon, for actions and stats. */
+/** A seed packet: paper with a coloured band at the top, an icon and a name. Used for actions. */
 @Composable
 fun Tile(
     icon: ImageVector,
@@ -319,28 +328,28 @@ fun Tile(
     sub: String,
     color: Color,
     modifier: Modifier = Modifier,
-    textColor: Color = P.OnPrimary,
+    @Suppress("UNUSED_PARAMETER") textColor: Color = P.Text,
     onClick: (() -> Unit)? = null,
 ) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(12.dp)
+    val band = if (color == P.SurfaceHi) P.Wood else color
     Box(modifier) {
-        Box(Modifier.matchParentSize().padding(top = 4.dp).clip(shape).background(color.darker()))
+        Box(Modifier.matchParentSize().padding(top = 4.dp).clip(shape).background(P.Line))
         Column(
             Modifier
                 .fillMaxWidth()
                 .padding(bottom = 4.dp)
                 .clip(shape)
-                .background(color)
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-                .padding(14.dp),
+                .background(P.Surface)
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         ) {
-            Box(
-                Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(Color.White.copy(alpha = 0.22f)),
-                contentAlignment = Alignment.Center,
-            ) { Icon(icon, contentDescription = null, tint = textColor, modifier = Modifier.size(28.dp)) }
-            Spacer(Modifier.height(8.dp))
-            Text(title, color = textColor, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
-            Text(sub, color = textColor.copy(alpha = 0.9f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Box(Modifier.fillMaxWidth().height(10.dp).background(band))
+            Column(Modifier.padding(14.dp)) {
+                IconBadge(icon, band, 40.dp)
+                Spacer(Modifier.height(10.dp))
+                Text(title, color = P.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold, fontFamily = Fredoka)
+                Text(sub, color = P.Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
     }
 }
@@ -372,7 +381,7 @@ fun IconTitle(icon: ImageVector, color: Color, title: String, modifier: Modifier
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         IconBadge(icon, color, 34.dp)
         Spacer(Modifier.width(10.dp))
-        Text(title, color = P.Text, fontSize = 19.sp, fontWeight = FontWeight.Black)
+        Text(title, color = P.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = Fredoka)
     }
 }
 
@@ -430,13 +439,13 @@ fun SectionIcon(icon: ImageVector, color: Color, text: String) {
     Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         IconBadge(icon, color, 32.dp)
         Spacer(Modifier.width(10.dp))
-        Text(text, color = P.Text, fontSize = 21.sp, fontWeight = FontWeight.Black)
+        Text(text, color = P.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold, fontFamily = Fredoka)
     }
 }
 
 @Composable
 fun Section(text: String) = Text(
-    text, color = P.Text, fontSize = 21.sp, fontWeight = FontWeight.Black,
+    text, color = P.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold, fontFamily = Fredoka,
     modifier = Modifier.padding(bottom = 10.dp),
 )
 

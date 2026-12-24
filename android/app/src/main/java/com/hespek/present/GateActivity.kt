@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -43,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
@@ -276,6 +279,12 @@ private fun GateScreen(
     }
 
     Surface(Modifier.fillMaxSize(), color = bg) {
+        if (mode == GateActivity.MODE_NORMAL || mode == GateActivity.MODE_SHORTS) {
+            // Morning-air wash behind the seed (night garden in dark mode).
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+                if (P.dark) listOf(Color(0xFF141A33), Color(0xFF2B2E52)) else listOf(Color(0xFFE9F4EE), Color(0xFFFFF6E4)),
+            )))
+        }
         Column(
             Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 24.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -314,37 +323,49 @@ private fun GateScreen(
                 ) {
                     when (s) {
                         Step.BREATHE -> {
+                            // P2 "seed in your hand": the seed grows while you breathe (one leaf per breath).
                             val elapsed = breathSecs - remaining
-                            BreathingOrb(240.dp) {
-                                Text("$remaining", color = P.OnPrimary, fontSize = 52.sp, fontWeight = FontWeight.ExtraBold)
+                            val breaths = ((breathSecs + 7) / 8).coerceAtLeast(1)
+                            SeedGrowing(if (breathSecs <= 0) 1f else elapsed / breathSecs.toFloat(), Modifier.size(240.dp, 260.dp))
+                            Spacer(Modifier.height(12.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                repeat(breaths) { i ->
+                                    val done = elapsed >= (i + 1) * 8 || (i == breaths - 1 && remaining == 0)
+                                    Box(Modifier.size(16.dp).clip(RoundedCornerShape(50)).background(if (done) P.LeafDeep else P.Line))
+                                }
                             }
-                            Spacer(Modifier.height(24.dp))
+                            Spacer(Modifier.height(16.dp))
                             Text(
                                 if ((elapsed / 4) % 2 == 0) "Breathe in…" else "…and out",
-                                color = P.Text, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold,
+                                color = P.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold, fontFamily = Fredoka,
                             )
-                            Spacer(Modifier.height(12.dp))
-                            Text(affirmation, color = P.Muted, fontSize = 15.sp, textAlign = TextAlign.Center)
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "Each breath grows a leaf. Choose life and it goes into your garden.",
+                                color = P.Muted, fontSize = 16.sp, textAlign = TextAlign.Center, lineHeight = 22.sp,
+                            )
                         }
 
                         Step.QUICK -> {
+                            SeedGrowing(1f, Modifier.size(200.dp, 210.dp))
+                            Spacer(Modifier.height(8.dp))
                             Text(
-                                "$attempts", color = if (attempts >= 5) P.Sun else P.Leaf,
-                                fontSize = 96.sp, fontWeight = FontWeight.ExtraBold,
+                                "Your seed is ready", color = P.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold, fontFamily = Fredoka,
+                                textAlign = TextAlign.Center,
                             )
                             Text(
-                                "${if (attempts == 1) "attempt" else "attempts"} to open $label\nin the last 24 hours",
-                                color = P.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold,
-                                textAlign = TextAlign.Center, lineHeight = 28.sp,
+                                "${ordinal(attempts)} try at $label in the last 24 hours",
+                                color = if (attempts >= 5) P.Sun else P.Muted, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
                             )
-                            Spacer(Modifier.height(20.dp))
+                            Spacer(Modifier.height(18.dp))
                             PlanCard(plan, onFollow = { life(Game.Act.PLAN) })
-                            Spacer(Modifier.height(16.dp))
-                            ChunkyButton("I don't want to open $label", onClick = { life(held) }, icon = Icons.Rounded.Block)
+                            Spacer(Modifier.height(14.dp))
+                            ChunkyButton("Plant it in my garden", onClick = { life(held) }, icon = Icons.Rounded.Spa)
                             Spacer(Modifier.height(10.dp))
                             ChunkyOutline("Surf the urge (60 s)", onClick = { step = Step.URGE }, icon = Icons.Rounded.Waves)
-                            TextButton(onClick = stepAfterContinue) {
-                                Text(if (strict) "Emergency…" else "Continue to $label", color = P.Muted, fontSize = 15.sp)
+                            TextButton(onClick = stepAfterContinue, modifier = Modifier.heightIn(min = 48.dp)) {
+                                Text(if (strict) "Emergency…" else "Open $label anyway", color = P.Muted, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                             }
                         }
 
@@ -370,7 +391,7 @@ private fun GateScreen(
                         )
 
                         Step.QUEST -> {
-                            Chip("TRY THIS INSTEAD", P.Yellow, icon = Icons.Rounded.Casino)
+                            Chip("Try this instead", P.Yellow, icon = Icons.Rounded.Casino)
                             Spacer(Modifier.height(14.dp))
                             Title(Content.quests[questIdx])
                             Spacer(Modifier.height(28.dp))
@@ -383,7 +404,7 @@ private fun GateScreen(
                         }
 
                         Step.AVOID -> {
-                            Chip("THAT'S HONEST", P.TintLavender, icon = Icons.Rounded.Favorite, iconTint = P.Purple)
+                            Chip("That's honest", P.TintLavender, icon = Icons.Rounded.Favorite, iconTint = P.Purple)
                             Spacer(Modifier.height(14.dp))
                             Content.avoiding.forEach {
                                 Text(
@@ -519,7 +540,7 @@ private fun GateScreen(
 private fun PlanCard(plan: String?, onFollow: () -> Unit) {
     if (plan == null) return
     Card(color = P.SurfaceHi) {
-        Chip("YOUR PLAN", P.Orange, icon = Icons.Rounded.EditNote)
+        Chip("Your plan", P.Orange, icon = Icons.Rounded.EditNote)
         Spacer(Modifier.height(4.dp))
         Spacer(Modifier.height(4.dp))
         Text(plan, color = P.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold, lineHeight = 23.sp)
@@ -531,6 +552,36 @@ private fun PlanCard(plan: String?, onFollow: () -> Unit) {
 @Composable
 private fun ChoiceTile(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, color: Color, textColor: Color = P.OnPrimary, onClick: () -> Unit) {
     ChunkyButton(text, onClick = onClick, color = color, contentColor = textColor, modifier = Modifier.padding(vertical = 5.dp), icon = icon)
+}
+
+private fun ordinal(n: Int): String = n.toString() + when {
+    n % 100 in 11..13 -> "th"
+    n % 10 == 1 -> "st"
+    n % 10 == 2 -> "nd"
+    n % 10 == 3 -> "rd"
+    else -> "th"
+}
+
+/** P2: a seed in soil that grows with [progress] 0..1 (sprout → leafy → flowering). */
+@Composable
+private fun SeedGrowing(progress: Float, modifier: Modifier = Modifier) {
+    val shown by androidx.compose.animation.core.animateFloatAsState(
+        progress.coerceIn(0f, 1f), androidx.compose.animation.core.tween(900), label = "seed",
+    )
+    androidx.compose.foundation.Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val base = androidx.compose.ui.geometry.Offset(w / 2, h * 0.82f)
+        drawOval(Color(0x22000000), androidx.compose.ui.geometry.Offset(w * 0.12f, h * 0.84f), androidx.compose.ui.geometry.Size(w * 0.76f, h * 0.1f))
+        drawOval(if (P.dark) Color(0xFF3A2618) else Color(0xFF6B4428), androidx.compose.ui.geometry.Offset(w * 0.14f, h * 0.76f), androidx.compose.ui.geometry.Size(w * 0.72f, h * 0.14f))
+        drawOval(if (P.dark) Color(0xFF4A3322) else Color(0xFF8A5C3A), androidx.compose.ui.geometry.Offset(w * 0.22f, h * 0.775f), androidx.compose.ui.geometry.Size(w * 0.56f, h * 0.08f))
+        val kind = when {
+            shown < 0.45f -> 0
+            shown < 0.85f -> 1
+            else -> 2
+        }
+        plant(base, (0.35f + 0.65f * shown) * (h / 120f), kind, wilting = false, night = P.dark, sway = 0f)
+    }
 }
 
 /** A button that has to be held down for [seconds]: friction for overriding focus hours. */
@@ -574,6 +625,6 @@ private fun HoldToUnlock(text: String, seconds: Int = 5, onUnlocked: () -> Unit)
 
 @Composable
 private fun Title(text: String) = Text(
-    text, color = P.Text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold,
+    text, color = P.Text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Fredoka,
     textAlign = TextAlign.Center, lineHeight = 33.sp,
 )

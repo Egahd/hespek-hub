@@ -168,9 +168,9 @@ fun AboutCard() {
             Spacer(Modifier.width(12.dp))
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Present", color = P.Text, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                    Text("Present", color = P.Text, fontSize = 20.sp, fontWeight = FontWeight.Black, fontFamily = Fredoka)
                     Spacer(Modifier.width(6.dp))
-                    Chip("PRO", P.Yellow, icon = Icons.Rounded.WorkspacePremium)
+                    Chip("Pro", P.Yellow, icon = Icons.Rounded.WorkspacePremium)
                 }
                 Text(
                     "Version ${BuildConfig.VERSION_NAME} · ${if (BuildConfig.INSTANT) "Full" else "Lite"} edition",

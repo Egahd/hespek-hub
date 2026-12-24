@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-internal fun SettingsScreen(go: (Screen) -> Unit) {
+internal fun SettingsScreen(go: (Screen) -> Unit, refresh: Int = 0, onChanged: () -> Unit = {}, askNotifications: () -> Unit = {}) {
     val c = LocalContext.current
     var style by remember { mutableStateOf(Prefs.style(c)) }
     var secs by remember { mutableFloatStateOf(Prefs.quickSeconds(c).toFloat()) }
@@ -80,7 +80,9 @@ internal fun SettingsScreen(go: (Screen) -> Unit) {
         Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
-        Text("Settings", color = P.Text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+        Text("Settings", color = P.Text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Fredoka)
+        Spacer(Modifier.height(16.dp))
+        SetupAndGate(refresh, onChanged, askNotifications)
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Tile(Icons.Rounded.Apps, "Guarded apps", "What gets paused", P.Sky, Modifier.weight(1f)) { go(Screen.APPS) }

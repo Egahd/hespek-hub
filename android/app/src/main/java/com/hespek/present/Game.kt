@@ -32,7 +32,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 object Game {
     // ── What you can do, and what it's worth
     enum class Act(val xp: Int, val label: String) {
-        BACK(10, "Turned back"),
+        BACK(10, "Planted in your garden"),
         PLAN(15, "Followed your plan"),
         SURF(20, "Surfed an urge"),
         GROUND(15, "Grounded yourself"),

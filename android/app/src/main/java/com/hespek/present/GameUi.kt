@@ -49,8 +49,8 @@ fun LevelCard(refresh: Int) {
             LevelBadge(level, 60)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text("LEVEL $level", color = P.Sun, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
-                Text(Game.title(level), color = P.Text, fontSize = 24.sp, fontWeight = FontWeight.Black)
+                Text("Level $level", color = P.Sun, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(Game.title(level), color = P.Text, fontSize = 24.sp, fontWeight = FontWeight.Black, fontFamily = Fredoka)
                 Spacer(Modifier.height(6.dp))
                 FatBar(frac, P.LeafDeep)
                 Text(
@@ -174,7 +174,7 @@ fun BadgesScreen(onBack: () -> Unit) {
         Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp),
     ) {
         TextButton(onClick = onBack) { Text("← Back", color = P.Leaf, fontWeight = FontWeight.Bold) }
-        Text("Badges", color = P.Text, fontSize = 30.sp, fontWeight = FontWeight.Black)
+        Text("Badges", color = P.Text, fontSize = 30.sp, fontWeight = FontWeight.Black, fontFamily = Fredoka)
         Text("Collect them by choosing real life.", color = P.Muted, fontSize = 14.sp)
         Spacer(Modifier.height(16.dp))
         Game.BADGES.chunked(3).forEachIndexed { row, items ->

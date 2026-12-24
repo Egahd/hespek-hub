@@ -67,7 +67,7 @@ fun LimitsScreen(onBack: () -> Unit) {
             .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
         TextButton(onClick = onBack) { Text("← Back", color = P.Leaf) }
-        Text("Goal & limits", color = P.Text, fontSize = 28.sp, fontWeight = FontWeight.Black)
+        Text("Goal & limits", color = P.Text, fontSize = 28.sp, fontWeight = FontWeight.Black, fontFamily = Fredoka)
         Spacer(Modifier.height(16.dp))
 
         // ── Daily goal

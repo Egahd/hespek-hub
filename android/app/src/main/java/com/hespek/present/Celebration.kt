@@ -137,12 +137,12 @@ fun CelebrationOverlay(reward: Game.Reward, title: String, onDone: () -> Unit, a
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        if (reward.leveledUp) "LEVEL UP!" else title,
-                        color = P.Text, fontSize = 26.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
+                        if (reward.leveledUp) "Level up!" else title,
+                        color = P.Text, fontSize = 26.sp, fontWeight = FontWeight.Black, fontFamily = Fredoka, textAlign = TextAlign.Center,
                     )
                     Text(
                         "+${count.value.toInt()} XP",
-                        color = P.Leaf, fontSize = 48.sp, fontWeight = FontWeight.Black,
+                        color = P.Leaf, fontSize = 48.sp, fontWeight = FontWeight.Black, fontFamily = Fredoka,
                     )
                     reward.note?.let {
                         Text(it, color = P.Muted, fontSize = 13.sp, textAlign = TextAlign.Center, lineHeight = 18.sp)

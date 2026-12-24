@@ -93,7 +93,7 @@ fun UrgeSurf(onDone: (passed: Boolean) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         IconBadge(Icons.Rounded.Waves, P.Sky, 64.dp)
         Spacer(Modifier.height(10.dp))
-        Text("Surf the urge", color = P.Text, fontSize = 26.sp, fontWeight = FontWeight.Black)
+        Text("Surf the urge", color = P.Text, fontSize = 26.sp, fontWeight = FontWeight.Black, fontFamily = Fredoka)
         Spacer(Modifier.height(12.dp))
         Canvas(Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(24.dp)).background(P.TintSky)) {
             val mid = size.height * 0.62f
@@ -115,14 +115,14 @@ fun UrgeSurf(onDone: (passed: Boolean) -> Unit, modifier: Modifier = Modifier) {
         }
         Spacer(Modifier.height(14.dp))
         if (t < total) {
-            Text("${total - t}s", color = P.Sky, fontSize = 40.sp, fontWeight = FontWeight.ExtraBold)
+            Text("${total - t}s", color = P.Sky, fontSize = 40.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Fredoka)
             Spacer(Modifier.height(6.dp))
             val msg = surfSteps.last { t >= it.first }.second
-            Text(msg, color = P.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, lineHeight = 27.sp)
+            Text(msg, color = P.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = Fredoka, textAlign = TextAlign.Center, lineHeight = 27.sp)
             Spacer(Modifier.height(20.dp))
             TextButton(onClick = { onDone(false) }) { Text("Stop", color = P.Muted) }
         } else {
-            Text("Did the urge pass?", color = P.Text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Did the urge pass?", color = P.Text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Fredoka)
             Spacer(Modifier.height(16.dp))
             ChunkyButton("Yes, it passed", onClick = { onDone(true) }, color = P.Sky, icon = Icons.Rounded.Surfing)
             Spacer(Modifier.height(10.dp))
