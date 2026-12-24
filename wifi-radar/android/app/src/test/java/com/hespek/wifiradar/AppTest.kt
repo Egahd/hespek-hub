@@ -249,4 +249,13 @@ class AppTest {
         assertEquals(36, freqToChannel(5180))
         assertEquals(6, freqToChannel(2437))
     }
+
+    @Test
+    fun autoCheckOnlyWaitsAfterASuccessfulCheck() {
+        val c = org.robolectric.RuntimeEnvironment.getApplication()
+        assertTrue(Updater.dueForAutoCheck(c))
+        assertTrue("asking must not start the wait", Updater.dueForAutoCheck(c))
+        Updater.markChecked(c)
+        assertTrue(!Updater.dueForAutoCheck(c))
+    }
 }

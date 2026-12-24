@@ -25,7 +25,7 @@ Works on Android 8.0 and newer.
 
 The app updates itself, like Present:
 
-- When you open it (at most every 6 hours), or when you tap **Check for updates** at the bottom, it reads `version.json` from the `wifi-radar-latest` GitHub release.
+- When you open it (at most every 10 minutes), or when you tap **Check for updates** at the bottom, it reads `version.json` from the `wifi-radar-latest` GitHub release.
 - If there's a newer build, a card appears with what's new. Tap **Update now**. The first time, Android asks you to allow WiFi Radar to install apps; allow it, go back and tap again. Then confirm Android's install screen.
 - If the in-app install is blocked, the card offers **Download in browser** instead.
 

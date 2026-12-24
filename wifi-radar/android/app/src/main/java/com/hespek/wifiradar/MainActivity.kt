@@ -807,6 +807,8 @@ class MainActivity : Activity(), SensorEventListener {
                 checkBtn.isEnabled = true
                 checkBtn.text = "Check for updates"
                 result.onSuccess { info ->
+                    // an update found but not installed yet is offered again next time the app opens
+                    if (info == null) Updater.markChecked(this)
                     if (info != null) showUpdate(info)
                     else if (manual) checkBtn.text = "Up to date"
                 }.onFailure {

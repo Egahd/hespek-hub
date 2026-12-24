@@ -21,7 +21,7 @@ object Updater {
     const val BASE = "https://github.com/Egahd/hespek-hub/releases/download/wifi-radar-latest/"
     const val APK = "WiFiRadar.apk"
     private const val PREFS = "radar_update"
-    private const val AUTO_CHECK_EVERY_MS = 6L * 3600 * 1000
+    private const val AUTO_CHECK_EVERY_MS = 10L * 60 * 1000
 
     data class Info(val code: Int, val name: String, val notes: String)
 
@@ -51,14 +51,15 @@ object Updater {
         }
     }
 
-    /** True at most once every 6 hours, so opening the app doesn't hit the network every time. */
+    /** True unless a check succeeded in the last 10 minutes, so a new release shows up soon after opening the app. */
     fun dueForAutoCheck(c: Context): Boolean {
-        val sp = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val now = System.currentTimeMillis()
-        if (now - sp.getLong("last_check", 0L) < AUTO_CHECK_EVERY_MS) return false
-        sp.edit().putLong("last_check", now).apply()
-        return true
+        val last = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("last_check_ok", 0L)
+        return System.currentTimeMillis() - last !in 0 until AUTO_CHECK_EVERY_MS
     }
+
+    /** Call only after the server answered: a failed check must not delay the next one. */
+    fun markChecked(c: Context) =
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong("last_check_ok", System.currentTimeMillis()).apply()
 
     fun canInstall(c: Context) = c.packageManager.canRequestPackageInstalls()
 
