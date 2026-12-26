@@ -2,6 +2,8 @@
 import os
 import shutil
 import tempfile
+import http.client
+import threading
 import unittest
 from unittest import mock
 
@@ -108,8 +110,14 @@ class Parsers(unittest.TestCase):
                 mock.patch.object(radar, "scan_macos_profiler", return_value=[]):
             radar.scan_macos()
         self.assertIn("scan refused", radar.Radar(demo=True).snapshot()["note"])
-        with mock.patch.object(radar, "corewlan", return_value={"nets": [{"rssi": -50, "channel": 6}]}):
+        # one leftover network from the cache must not hide the error
+        one = [{"ssid": "Secret", "bssid": "", "rssi": -50, "channel": 6}]
+        with mock.patch.object(radar, "corewlan", return_value={"nets": one, "error": "scan refused"}):
             self.assertEqual(len(radar.scan_macos()), 1)
+        self.assertIn("scan refused", radar.SCAN_NOTE)
+        self.assertNotIn("Secret", str(radar.SCAN_DETAILS))
+        with mock.patch.object(radar, "corewlan", return_value={"nets": one * 3}):
+            radar.scan_macos()
         self.assertIsNone(radar.SCAN_NOTE)
 
     def test_gateway_and_ping(self):
@@ -224,6 +232,36 @@ class Updates(unittest.TestCase):
         finally:
             radar.HERE = old_here
             shutil.rmtree(tmp)
+
+    def test_trial_run_refuses_a_version_that_cannot_start(self):
+        src, html = read(radar.__file__), read(os.path.join(radar.HERE, "index.html"))
+        radar.trial_run(src, html)                                     # today's version passes
+        broken = src.replace("def main():\n", "def main():\n    raise SystemExit('oops')\n", 1)
+        compile(broken, "radar.py", "exec")                            # valid Python, still useless
+        with self.assertRaisesRegex(RuntimeError, "current one was kept"):
+            radar.trial_run(broken, html)
+
+    def test_server_only_answers_its_own_page(self):
+        radar_ = radar.Radar(demo=True)
+        radar_.merge(radar_.demo.scan())
+        srv = radar.ThreadingHTTPServer(("127.0.0.1", 0), radar.make_handler(radar_, radar.Updater(enabled=False)))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        port = srv.server_address[1]
+
+        def ask(method, path, **headers):
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            c.request(method, path, headers=headers)
+            return c.getresponse().status
+        try:
+            me = f"localhost:{port}"
+            self.assertEqual(ask("GET", "/api/scan", Host=me), 200)
+            self.assertEqual(ask("GET", "/api/scan", Host="192.168.1.20:8765"), 200)
+            self.assertEqual(ask("GET", "/api/scan", Host="evil.example"), 403)          # DNS rebinding
+            self.assertEqual(ask("POST", "/api/update", Host=me, Origin="https://evil.example"), 403)
+            self.assertEqual(ask("POST", "/api/update", Host=me, Origin=f"http://{me}"), 202)
+        finally:
+            srv.shutdown()
+            srv.server_close()
 
     def test_ci_stamp_line_exists(self):
         # the release workflow replaces exactly this line

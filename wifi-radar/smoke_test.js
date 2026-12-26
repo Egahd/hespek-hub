@@ -46,15 +46,13 @@ const fail = msg => { console.error('SMOKE TEST FAILED:', msg); process.exitCode
     }
     if (!(step >= 1)) fail(`direction finder took no reading (step=${step})`);
 
-    await page.click('#tab-rooms');
-    await page.click('#rChips >> text=Kitchen');
-    await page.click('#rGo');
-    await page.waitForSelector('.room:has-text("Kitchen")', { timeout: 25000 }).catch(() => fail('measuring a room saved nothing'));
-    await page.click('#tab-channels');
+    await page.click('#close');
+    await page.click('#iTest');                        // one click from the start page to an answer
+    await page.waitForSelector('#rOut .find:has-text("All good here")', { timeout: 30000 }).catch(() => fail('the test gave no answer'));
+    if (!(await page.isVisible('.room:has-text("Spot 1")'))) fail('the result was not saved');
     if (!/channel/i.test(await page.textContent('#cAdvice'))) fail('no channel advice');
-    await page.click('#tab-check');
-    await page.click('#kGo');
-    await page.waitForSelector('#kOut .find', { timeout: 25000 }).catch(() => fail('connection test gave no answer'));
+    await page.click('#cMore summary');
+    if (!(await page.isVisible('#cChart'))) fail('channel chart did not open');
     await page.click('#tab-radar');
     if (!(await page.isVisible('#radar'))) fail('radar did not come back');
 

@@ -5,6 +5,7 @@ name: Build WiFi Radar (PC)
 # release's version.json and can update itself in place.
 on:
   push:
+    branches: [main, ccr-a90eb67b-hgowvz]
     paths:
       - "wifi-radar/radar.py"
       - "wifi-radar/index.html"
@@ -21,7 +22,32 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The Mac scanner can only run on a Mac. The machine may have no WiFi, so this checks
+  # that the script runs and answers, not that it finds networks.
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: wifi-radar
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unit tests
+        run: python3 -m unittest test_radar
+      - name: Mac scanner answers
+        run: |
+          python3 - <<'PY'
+          import json, radar
+          for mode in ("live", "scan"):
+              data = radar.corewlan(mode)
+              print(mode, json.dumps(data)[:600])
+              assert isinstance(data["nets"], list) and "current" in data
+          print(len(radar.scan_macos()), "networks;", radar.SCAN_DETAILS)
+          print(radar.connection_check())
+          PY
+
   build:
+    needs: mac
     runs-on: ubuntu-latest
     defaults:
       run:

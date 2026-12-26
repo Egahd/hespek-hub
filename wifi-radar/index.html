@@ -152,11 +152,13 @@ input[type=text]:focus{border-color:var(--phos-d)}
 .room .rh span:first-child{overflow-wrap:anywhere;min-width:0}
 .room .meter{margin:8px 0}
 .room .brow{justify-content:flex-start;margin-top:10px}.room .brow .btn{flex:none}
+summary{display:flex;align-items:center;min-height:44px;margin-top:8px;color:var(--phos);cursor:pointer;font-size:14.5px}
 #cChart{width:100%;height:240px;display:block;margin-top:12px}
 .load{display:grid;grid-template-columns:72px 1fr 92px;gap:12px;align-items:center;margin-top:12px;font-size:14px}
 .load .meter{margin:0}.load span:last-child{text-align:right;color:var(--ink-2)}
 .find{display:grid;grid-template-columns:22px 1fr;gap:10px;margin-top:16px}
 .find svg{margin-top:3px}.find b{font-size:16px;font-weight:650}
+#rOut .find b{font-size:20px;line-height:1.3}#rOut .find svg{margin-top:5px}
 .kv{display:flex;justify-content:space-between;gap:12px;padding:8px 0 0 32px;font-size:14.5px;color:var(--ink-2)}
 .kv b{color:var(--ink);font-weight:600;text-align:right}
 @media(max-width:860px){.view{grid-template-columns:minmax(0,1fr)}nav button{flex:1;flex-direction:column;gap:3px;padding:8px 2px;font-size:12.5px}}
@@ -184,8 +186,6 @@ footer{max-width:1240px;margin:18px auto 0;display:flex;justify-content:space-be
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
   <symbol id="i-flat" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
   <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
-  <symbol id="i-rooms" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9H4zM10 20v-6h4v6"/></symbol>
-  <symbol id="i-channels" viewBox="0 0 24 24"><path d="M3 19h18M4 19c3 0 2.5-12 5-12s2 12 5 12M10 19c3 0 2.5-7 5-7s2 7 5 7"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M12 3l7.5 3v5.5c0 4.5-3.2 7.8-7.5 9.5-4.3-1.7-7.5-5-7.5-9.5V6zM8.8 12l2.4 2.4 4.2-4.6"/></symbol>
   <symbol id="i-good" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
   <symbol id="i-note" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/></symbol>
@@ -200,13 +200,11 @@ footer{max-width:1240px;margin:18px auto 0;display:flex;justify-content:space-be
 
 <nav role="tablist" aria-label="Sections">
   <button role="tab" id="tab-radar" aria-controls="v-radar" aria-selected="true"><svg class="i"><use href="#i-radar"/></svg>Radar</button>
-  <button role="tab" id="tab-rooms" aria-controls="v-rooms" aria-selected="false"><svg class="i"><use href="#i-rooms"/></svg>Rooms</button>
-  <button role="tab" id="tab-channels" aria-controls="v-channels" aria-selected="false"><svg class="i"><use href="#i-channels"/></svg>Channels</button>
-  <button role="tab" id="tab-check" aria-controls="v-check" aria-selected="false"><svg class="i"><use href="#i-check"/></svg>Check</button>
+  <button role="tab" id="tab-fix" aria-controls="v-fix" aria-selected="false"><svg class="i"><use href="#i-check"/></svg>Fix my WiFi</button>
 </nav>
 <div class="wrap">
   <div class="err-box" id="err" role="alert"></div>
-  <div class="info" id="scanNote" style="display:none"></div>
+  <div class="info" id="scanNote" style="display:none"><span id="noteText"></span> <button class="btn" id="noteCopy" style="margin-top:8px">Copy details</button></div>
 </div>
 
 <main id="v-radar" role="tabpanel" aria-labelledby="tab-radar">
@@ -241,8 +239,7 @@ footer{max-width:1240px;margin:18px auto 0;display:flex;justify-content:space-be
       <div class="label">Your connection</div>
       <h2 id="iName">Looking for networks…</h2>
       <p id="iText">Pick any network on the radar or in the list to track its signal as you walk.</p>
-      <div class="label" style="margin-top:14px">Having trouble?</div>
-      <div class="brow" style="margin-top:6px"><button class="btn" data-go="rooms">Bad in one room</button><button class="btn" data-go="check">Slow everywhere</button></div>
+      <button class="btn primary wide" id="iTest" style="margin-top:14px">Test my WiFi here</button>
     </div>
 
     <div class="card raised track" id="track">
@@ -302,39 +299,30 @@ footer{max-width:1240px;margin:18px auto 0;display:flex;justify-content:space-be
   </section>
 </main>
 
-<section class="view" id="v-rooms" role="tabpanel" aria-labelledby="tab-rooms">
+<section class="view" id="v-fix" role="tabpanel" aria-labelledby="tab-fix">
   <div class="card">
-    <h2>Rooms</h2>
-    <p>Carry the laptop to where you use your WiFi, name the spot and measure. Do each room, then see which one needs help.</p>
-    <input type="text" id="rName" placeholder="Room name" aria-label="Room name" maxlength="40" autocomplete="off">
+    <h2>Fix my WiFi</h2>
+    <p>Go where it's bad and press Test here. Then test the room with the router, and compare.</p>
+    <input type="text" id="rName" placeholder="Room name (optional)" aria-label="Room name, optional" maxlength="40" autocomplete="off">
     <div class="chips" id="rChips"></div>
-    <button class="btn primary wide" id="rGo">Measure here</button>
+    <button class="btn primary wide" id="rGo">Test here</button>
     <div class="meter" id="rBar" style="display:none"><b style="background:var(--phos)"></b></div>
     <p id="rMsg" role="status" style="color:var(--ink);margin-top:10px"></p>
+    <div id="rOut" role="status"></div>
+    <p class="fine">Takes about 15 seconds and downloads up to 25 MB from Cloudflare. Unplug any network cable first, or the cable gets tested instead of the WiFi.</p>
   </div>
   <div class="card" id="rList"></div>
-</section>
-
-<section class="view" id="v-channels" role="tabpanel" aria-labelledby="tab-channels">
   <div class="card">
-    <h2>Channels</h2>
+    <h2>Router channel</h2>
     <p class="lead" id="cAdvice"></p>
     <p id="cHow"></p>
-    <p>For the best answer, sit next to your router.</p>
-    <div class="chips" id="cBands" style="margin-bottom:0"></div>
-    <canvas id="cChart" role="img"></canvas>
-    <p class="fine">Each hump is a network: taller is stronger. Humps that overlap yours slow each other down. This computer can't see how wide each network is, so the usual widths are drawn: 20 MHz on 2.4 GHz, 80 MHz above.</p>
-  </div>
-  <div class="card" id="cLoads"></div>
-</section>
-
-<section class="view" id="v-check" role="tabpanel" aria-labelledby="tab-check">
-  <div class="card">
-    <h2>Is it the WiFi or the internet?</h2>
-    <p>Tests the link to your router, then the internet beyond it.</p>
-    <button class="btn primary wide" id="kGo" style="margin-top:14px">Test my connection</button>
-    <div id="kOut" role="status"></div>
-    <p class="fine">Takes about 15 seconds. It downloads up to 25 MB from Cloudflare. If a network cable is plugged in, that may be tested instead of WiFi.</p>
+    <details id="cMore"><summary>Chart and details</summary>
+      <p>For the best answer, sit next to your router.</p>
+      <div class="chips" id="cBands" style="margin-bottom:0"></div>
+      <canvas id="cChart" role="img"></canvas>
+      <p class="fine">Each hump is a network: taller is stronger. Humps that overlap yours slow each other down. This computer can't see how wide each network is, so the usual widths are drawn: 20 MHz on 2.4 GHz, 80 MHz above.</p>
+      <div id="cLoads"></div>
+    </details>
   </div>
   <div class="card" id="kSafe"></div>
 </section>
@@ -369,7 +357,8 @@ const visible = a => (!band || a.band === band) &&
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icon = (id, extra = '') => `<svg class="i" ${extra}><use href="#i-${id}"/></svg>`;
 const dbm = r => String(r).replace('-', '\u2212');
-const fmtDist = d => d < 10 ? d.toFixed(1).replace(/\.0$/, '') : Math.round(d);
+const roughly = d => d < 3 ? 'very close' : d < 8 ? 'nearby' : d < 20 ? 'a few rooms away' : 'far away';   // walls make metres meaningless
+const trackable = a => a && !/^mac-ch/.test(a.bssid);      // macOS hides who these are, so readings could be from different networks
 
 // ---------- polling
 let serverNow = 0, view = 'radar';
@@ -385,7 +374,7 @@ async function poll() {
     $('err').style.display = data.error ? 'block' : 'none';
     $('err').textContent = data.error ? 'Scan problem: ' + data.error : '';
     $('scanNote').style.display = data.note ? 'block' : 'none';
-    $('scanNote').textContent = data.note || '';
+    $('noteText').textContent = data.note || '';
     fitRange(); renderList(); renderTrack(); renderStatus(); measureTick(); renderView();
   } catch (e) {
     $('dot').classList.add('err');
@@ -556,7 +545,7 @@ cv.addEventListener('mousemove', e => {
   const a = best && aps.find(x => x.bssid === best.bssid);
   cv.style.cursor = a ? 'pointer' : 'crosshair';
   if (!a) { tip.style.display = 'none'; return; }
-  tip.innerHTML = `<b>${esc(nameOf(a) || 'Hidden network')}</b><span class="num">${dbm(a.rssi)} dBm</span><span> · ~${fmtDist(a.distance)} m · ch ${a.channel ?? '?'}</span>`;
+  tip.innerHTML = `<b>${esc(nameOf(a) || 'Hidden network')}</b><span class="num">${dbm(a.rssi)} dBm</span><span> · ${roughly(a.distance)} · ch ${a.channel ?? '?'}</span>`;
   tip.style.left = best.x + 'px'; tip.style.top = best.y + 'px'; tip.style.display = 'block';
 });
 cv.addEventListener('mouseleave', () => $('tip').style.display = 'none');
@@ -579,7 +568,7 @@ function rowHtml(a, perCh) {
         <span class="name"><span class="t">${nm ? esc(nm) : '<em>Hidden network</em>'}</span>${a.connected ? '<span class="chip">Connected</span>' : ''}</span>
         <span class="meta" style="display:block">${meta}</span>
       </span>
-      <span class="rssi num" style="color:${color(a.smooth)}">${dbm(a.rssi)} dBm<small>${qualWord(a.smooth)} · ~${fmtDist(a.distance)} m</small></span>
+      <span class="rssi num" style="color:${color(a.smooth)}">${dbm(a.rssi)} dBm<small>${qualWord(a.smooth)} · ${roughly(a.distance)}</small></span>
     </button>`;
 }
 function renderList() {
@@ -618,6 +607,7 @@ addEventListener('keydown', e => {
 
 // ---------- tracker
 function select(b) {
+  if (selected !== b && !trackable(aps.find(a => a.bssid === b))) return toast('macOS hides which network this is, so it can\'t be tracked. Allow Location Services for Terminal first.');
   selected = selected === b ? null : b;
   if (finder && finder.bssid !== selected) closeFinder();
   renderList(); renderTrack();
@@ -636,7 +626,7 @@ function renderIdle() {
   const c = aps.find(a => a.connected);
   $('iName').textContent = c ? (nameOf(c) || 'Hidden network') + ' · ' + dbm(c.rssi) + ' dBm' : aps.length ? 'Not connected to WiFi' : 'Looking for networks…';
   $('iText').innerHTML = c
-    ? `${qualWord(c.smooth)} signal, about ${fmtDist(c.distance)} m away. <a href="#" id="trackConn" style="color:var(--phos)">Track it</a> to find the best spot, or pick any network.`
+    ? `${qualWord(c.smooth)} signal. <a href="#" id="trackConn" style="color:var(--phos)">Track it</a> as you walk, or pick any network.`
     : 'Pick any network on the radar or in the list to track its signal as you walk.';
   const l = $('trackConn'); if (l) l.onclick = e => { e.preventDefault(); select(c.bssid); };
 }
@@ -653,15 +643,17 @@ function renderTrack() {
   $('tRssi').innerHTML = `${dbm(a.rssi)}<small>dBm</small>`;
   $('tRssi').style.color = col;
   $('tQual').textContent = qualWord(a.smooth); $('tQual').style.color = col;
-  $('tDist').textContent = `about ${fmtDist(a.distance)} m away`;
+  $('tDist').textContent = `Probably ${roughly(a.distance)}`;
   $('tBar').style.width = q + '%'; $('tBar').style.background = col;
 
-  const h = a.history, n = h.length, tr = $('tTrend');
-  if (n >= 4) {
-    const recent = (h[n - 1] + h[n - 2]) / 2, before = (h[n - 3] + h[n - 4]) / 2, d = recent - before;
-    tr.innerHTML = d > 1.5 ? icon('up') + 'Getting stronger: you are moving closer'
-      : d < -1.5 ? icon('down') + 'Getting weaker: you are moving away' : icon('flat') + 'Steady';
-    tr.style.color = d > 1.5 ? 'var(--strong)' : d < -1.5 ? 'var(--weak)' : 'var(--ink-2)';
+  const h = a.history, n = h.length, tr = $('tTrend'), w = a.live ? 9 : 3;
+  // readings wobble by a few dB on their own, so compare longer stretches and ignore small differences
+  const mean = v => v.reduce((p, q) => p + q, 0) / v.length;
+  if (n >= 2 * w) {
+    const d = mean(h.slice(-w)) - mean(h.slice(-2 * w, -w));
+    tr.innerHTML = d >= 5 ? icon('up') + 'Signal rising: keep going this way'
+      : d <= -5 ? icon('down') + 'Signal falling: try another way' : icon('flat') + 'Steady';
+    tr.style.color = d >= 5 ? 'var(--strong)' : d <= -5 ? 'var(--weak)' : 'var(--ink-2)';
   } else { tr.textContent = 'Collecting readings…'; tr.style.color = 'var(--ink-2)'; }
 
   // sparkline with dBm guide lines
@@ -686,7 +678,7 @@ function renderTrack() {
     : 'Updates with each scan, every few seconds. Walk slowly: the closer the number gets to 0, the closer you are. Turn on Sound and it beeps faster as you get closer.';
   const m = found[a.bssid];
   $('tDir').style.display = m ? 'flex' : 'none';
-  if (m) $('tDir').innerHTML = icon('target') + esc(relText(m.bearing)) + ` <span style="color:var(--ink-2);font-weight:400">(${m.conf.toLowerCase()} confidence)</span>`;
+  if (m) $('tDir').innerHTML = icon('target') + esc(relText(m.bearing));
   $('findDir').querySelector('span').textContent = m ? 'Find direction again' : 'Find direction';
 }
 
@@ -720,17 +712,13 @@ function relText(b) {
 
 function finderResult(vals) {
   const pts = vals.map((v, i) => v == null ? null : [i * STEP_DEG, v]).filter(Boolean);
-  if (pts.length < BINS / 2) return null;
-  const max = Math.max(...pts.map(p => p[1])), min = Math.min(...pts.map(p => p[1]));
-  let x = 0, y = 0;
-  for (const [deg, v] of pts) {
-    if (v < max - 6) continue;                          // only the strong lobe
-    const w = 10 ** ((v - max) / 10), r = deg * Math.PI / 180;
-    x += w * Math.cos(r); y += w * Math.sin(r);
-  }
-  const bearing = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360, spread = max - min;
-  const conf = spread >= 8 && pts.length >= BINS - 2 ? 'HIGH' : spread >= 4 ? 'MEDIUM' : 'LOW';
-  return {bearing, spread, conf};
+  if (pts.length < BINS - 1) return null;
+  // Does "strongest one way, weakest the opposite way" explain the readings better than chance? (F-test, 5%)
+  const N = pts.length, avg = pts.reduce((p, q) => p + q[1], 0) / N, rad = d => d * Math.PI / 180;
+  const c = pts.reduce((p, [d, v]) => p + (v - avg) * Math.cos(rad(d)), 0) * 2 / N, s = pts.reduce((p, [d, v]) => p + (v - avg) * Math.sin(rad(d)), 0) * 2 / N;
+  let explained = 0, left = 0;
+  for (const [d, v] of pts) { const f = c * Math.cos(rad(d)) + s * Math.sin(rad(d)); explained += f * f; left += (v - avg - f) ** 2; }
+  return {bearing: (Math.atan2(s, c) * 180 / Math.PI + 360) % 360, clear: explained / 2 / (left / (N - 3) + .1) > 5.8};
 }
 
 function startFinder() {
@@ -770,9 +758,9 @@ function finderTick() {
 
 function finishFinder() {
   const res = finderResult(finder.vals);
-  if (!res) { $('fSub').textContent = `Do at least ${BINS / 2} directions first.`; return; }
+  if (!res) { $('fSub').textContent = `Do at least ${BINS - 1} directions first.`; return; }
   finder.phase = 'done'; finder.res = res;
-  found[finder.bssid] = {bearing: res.bearing, conf: res.conf};
+  if (res.clear) found[finder.bssid] = {bearing: res.bearing}; else delete found[finder.bssid];   // no arrow beats a wrong one
   renderFinder(); renderTrack();
 }
 
@@ -808,10 +796,9 @@ function renderFinder() {
       : 'Waiting for a reading taken after you turned.' + slow;
   } else {
     const r = f.res;
-    $('fMsg').textContent = relText(r.bearing);
-    $('fSub').textContent = `${r.conf[0] + r.conf.slice(1).toLowerCase()} confidence: the signal changed ${r.spread.toFixed(0)} dB as you turned. ` +
-      (r.conf === 'LOW' ? 'That is barely any change. Try again away from walls and large metal objects. ' : '') +
-      'Face your starting direction, turn that way and walk while you watch the dBm climb. Sweep again after a few metres.';
+    $('fMsg').textContent = r.clear ? relText(r.bearing) : 'No clear direction';
+    $('fSub').textContent = r.clear ? 'Face your starting direction, turn that way and walk while you watch the dBm climb. Sweep again after a few metres.'
+      : 'The signal was too even as you turned, so any arrow would be a guess. Walls reflect WiFi. Move a few metres and sweep again.';
     $('fGo').textContent = 'Sweep again';
   }
   drawFlower();
@@ -839,7 +826,7 @@ function drawFlower() {
   }
   g.fillStyle = '#e6f5ec'; g.font = '600 12px system-ui,sans-serif'; g.textAlign = 'center';
   g.fillText('Start ↑', c, 12);
-  if (f.phase === 'done') {                      // arrow toward the router
+  if (f.phase === 'done' && f.res.clear) {       // arrow toward the router
     const a = (f.res.bearing - 90) * Math.PI / 180, ux = Math.cos(a), uy = Math.sin(a);
     const tx = c + ux * R * 0.95, ty = c + uy * R * 0.95;
     g.strokeStyle = '#fff'; g.lineWidth = 5; g.lineCap = 'round';
@@ -885,7 +872,8 @@ async function version(check) {
 
 function showUpdate(v) {
   const u = v.update;
-  $('upd').classList.toggle('show', !!u && store('radarDismiss') !== String(u && u.version) || updating);
+  const here = /^(localhost|127\.|\[::1)/.test(location.hostname);         // updates are only accepted on the computer itself
+  $('upd').classList.toggle('show', here && !!u && store('radarDismiss') !== String(u && u.version) || updating);
   if (u) {
     $('updTitle').textContent = `Update available: build ${u.version}`;
     $('updNotes').textContent = u.notes || 'A newer version of WiFi Radar is ready.';
@@ -914,7 +902,7 @@ version(false);
 setInterval(() => version(false), 60000);
 
 // ---------- tabs
-const VIEWS = ['radar', 'rooms', 'channels', 'check'];
+const VIEWS = ['radar', 'fix'];
 function go(v) {
   view = VIEWS.includes(v) ? v : 'radar';
   for (const n of VIEWS) {
@@ -932,9 +920,10 @@ document.querySelector('nav').addEventListener('keydown', e => {
   if (!d) return;
   go(VIEWS[(VIEWS.indexOf(view) + d + VIEWS.length) % VIEWS.length]); $('tab-' + view).focus();
 });
-document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+$('iTest').onclick = () => { go('fix'); measure(''); };
+$('cMore').ontoggle = () => renderChannels();
 function renderView() {
-  if (view === 'rooms') noteHome(); else if (view === 'channels') renderChannels(); else if (view === 'check') renderSafety();
+  if (view === 'fix') { noteHome(); renderChannels(); renderSafety(); }
 }
 const ownAp = () => aps.find(a => a.connected && a.age < 8);
 
@@ -943,33 +932,39 @@ const DEAD = -100, MEASURE_MS = 12000, SETTLE_MS = 3000, STALE_MS = 600000;
 let rooms = [], home = null, measuring = null, shownHome;
 try { rooms = JSON.parse(store('radarRooms') || '[]'); if (!Array.isArray(rooms)) rooms = []; } catch (e) { rooms = []; }
 if (rooms.length) home = rooms.reduce((p, q) => q.at > p.at ? q : p).ssid;
-const goodFor = r => r.avg <= DEAD ? 'No connection here' : r.avg > -60 ? 'Good for 4K video, calls and gaming'
-  : r.avg > -70 ? 'Fine for HD video and calls' : r.avg > -80 ? 'Patchy: slow pages, calls may drop' : 'Barely usable: likely to disconnect';
+const goodFor = r => r.avg <= DEAD ? 'No connection here' : r.verdict ? r.verdict
+  : r.avg > -70 ? 'The signal is good enough here' : r.avg > -80 ? 'Patchy: slow pages, calls may drop' : 'Barely usable: likely to disconnect';
 function change(r) {
   if (r.prev == null) return '';
   const was = r.prev <= DEAD, dead = r.avg <= DEAD, d = r.avg - r.prev;
   return was && dead ? 'Still no connection' : was ? 'Better: it had no connection before' : dead ? 'Worse: it had a connection before'
     : r.band !== r.prevBand ? `Now on ${r.band}, was ${r.prevBand}, so not a like-for-like comparison`
-    : Math.abs(d) < 3 ? 'Same as before' : `${Math.abs(Math.round(d))} dB ${d > 0 ? 'better' : 'worse'} than before`;
+    : Math.abs(d) < 6 ? 'Signal about the same as before' : `Signal ${d > 0 ? 'stronger' : 'weaker'} than before, by ${Math.abs(Math.round(d))} dB`;
 }
 const outdated = (r, rs) => rs.some(q => q.ssid === r.ssid && q.prev != null && q.at - r.at > STALE_MS);
 function roomAdvice(rs) {
   if (!rs.length) return '';
   const best = rs.reduce((p, q) => q.avg > p.avg ? q : p), worst = rs.reduce((p, q) => q.avg < p.avg ? q : p), dead = worst.avg <= DEAD;
-  return dead && rs.length === 1 ? `No connection in ${worst.name}. Now measure the room next to it, then the one with the router.`
-    : rs.length === 1 ? 'Now measure another room to compare.'
-    : worst.avg > -60 ? 'The signal is strong in every spot. If one still feels slow, open Check while you\'re there.'
-    : worst.avg > -70 ? `The signal is good enough everywhere; ${worst.name} is the weakest. If it still feels slow, open Check while you're there.`
-    : best.avg <= -70 ? 'Every spot is weak. Measure right next to the router: if that\'s weak too, the router may be the problem.'
+  const ok = rs.filter(r => r.avg > -70);
+  if (ok.length && ok.every(r => r.cause === 'internet')) return 'The internet connection is the slow part, not your WiFi. Moving the router won\'t help: talk to your provider.';
+  return dead && rs.length === 1 ? `No connection in ${worst.name}. Now test the room next to it, then the one with the router.`
+    : rs.length === 1 ? 'Now test another room to compare.'
+    : worst.avg > -60 ? 'The signal is strong in every spot you tested.'
+    : worst.avg > -70 ? `The signal is good enough everywhere; ${worst.name} is the weakest.`
+    : best.avg <= -70 ? 'Every spot is weak. Test right next to the router: if that\'s weak too, the router may be the problem.'
     : (dead ? `${worst.name} has no connection. ` : `${worst.name} is the weakest spot. `)
-      + `Move the router toward it, or put a mesh unit or extender about halfway between ${best.name} and ${worst.name}. Then measure again.`;
+      + `Move the router toward it, or put a mesh unit or extender about halfway between ${best.name} and ${worst.name}. Then test again.`;
 }
-function addRoom(rs, name, ssid, band, avg, at) {
+function addRoom(rs, name, ssid, band, avg, at, more = {}) {
   const same = r => r.name.toLowerCase() === name.toLowerCase() && r.ssid === ssid, old = rs.find(same);
-  return [...rs.filter(r => !same(r)), {name, ssid, band, avg, at, ...(old ? {prev: old.avg, prevBand: old.band} : {})}].sort((p, q) => q.avg - p.avg);
+  return [...rs.filter(r => !same(r)), {name, ssid, band, avg, at, ...more, ...(old ? {prev: old.avg, prevBand: old.band} : {})}].sort((p, q) => q.avg - p.avg);
 }
 $('rChips').innerHTML = ['Living room', 'Kitchen', 'Bedroom', 'Second bedroom', 'Office', 'Hallway', 'Garden'].map(n => `<button class="btn">${n}</button>`).join('');
 $('rChips').onclick = e => { const b = e.target.closest('button'); if (b) $('rName').value = b.textContent; };
+$('noteCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText(JSON.stringify(await (await fetch('/api/details')).json())); toast('Copied. It holds no network names.'); }
+  catch (e) { toast('Copying was blocked by the browser'); }
+};
 $('rName').onkeydown = e => { if (e.key === 'Enter') measure($('rName').value); };
 $('rGo').onclick = () => measure($('rName').value);
 const say = t => $('rMsg').textContent = t;
@@ -982,37 +977,44 @@ function measure(name) {
   if (measuring) return;
   noteHome();
   if (home === null) return say('Connect to your WiFi first.');
-  if (!name.trim()) { say('Give this spot a name first.'); return $('rName').focus(); }
-  measuring = {name: name.trim(), t0: Date.now(), got: [], band: ''};
+  let n = 1; while (rooms.some(r => r.name === `Spot ${n}`)) n++;
+  const m = measuring = {name: name.trim() || `Spot ${n}`, net: null, testing: !!ownAp(), t0: Date.now(), got: [], band: ''};
   $('rGo').disabled = true; $('rBar').style.display = 'block'; $('rBar').firstChild.style.width = '0';
-  say(ownAp() ? `Measuring ${measuring.name}… stay where you are.` : 'You\'re not on WiFi here. Waiting to see if this computer can connect…');
-  $('v-rooms').scrollIntoView({block: 'nearest'});
+  $('rOut').innerHTML = '';
+  if (m.testing) testNet(t => measuring === m && say(t)).then(r => m.net = r, () => {}).finally(() => m.testing = false);
+  else say('You\'re not on WiFi here. Waiting to see if this computer can connect…');
+  $('v-fix').scrollIntoView({block: 'nearest'});
 }
 function measureDone(t) { measuring = null; $('rGo').disabled = false; $('rBar').style.display = 'none'; say(t); }
 function measureTick() {
   const m = measuring; if (!m) return;
   const o = ownAp(), ms = Date.now() - m.t0;
-  if (o && nameOf(o) !== home) return measureDone(`This computer joined ${nameOf(o) || 'a hidden network'} instead. Switch back and measure again.`);
+  if (o && nameOf(o) !== home) return measureDone(`This computer joined ${nameOf(o) || 'a hidden network'} instead. Switch back and test again.`);
   $('rBar').firstChild.style.width = Math.min(100, ms / MEASURE_MS * 100) + '%';
   if (ms > SETTLE_MS) m.got.push(o ? o.rssi : null);
   if (o) m.band = o.band;
-  if (ms < MEASURE_MS || !m.got.length) return;
+  if (ms < MEASURE_MS || !m.got.length || (m.testing && ms < 40000)) return;
   const live = m.got.filter(v => v !== null), dead = live.length * 2 < m.got.length;
   const avg = dead ? DEAD : live.reduce((p, q) => p + q, 0) / live.length;
-  rooms = addRoom(rooms, m.name, home, dead ? '' : m.band, avg, Date.now());
+  const r = dead ? null : m.net, f = r && verdict({...r, rssi: avg});
+  rooms = addRoom(rooms, m.name, home, dead ? '' : m.band, avg, Date.now(), f ? {mbps: r.mbps, verdict: f[1], cause: f[3]} : {});
   store('radarRooms', JSON.stringify(rooms)); $('rName').value = '';
-  measureDone(`${m.name}: ${dead ? 'no connection. Saved as a dead spot.' : qualWord(avg).toLowerCase() + ' signal, saved.'}`); renderRooms();
+  measureDone(`${m.name} is saved ${innerWidth > 860 ? 'on the right' : 'below'}.`); renderRooms();
+  $('rOut').innerHTML = finding(f || (dead ? ['warn', 'No connection here', 'This is a dead spot. Test the next rooms to see where the signal ends.']
+    : avg > -70 ? ['note', 'The signal is good here', 'The internet test couldn\'t run, so this is about the signal only.'] : ['warn', 'The signal is weak here', 'The internet test couldn\'t run, so this is about the signal only.']))
+    + (r ? [['Download', r.mbps == null ? 'couldn\'t measure' : `about ${speed(r.mbps)} Mbps`], ['Router delay', wait(r.routerMs, r.routerLoss)], ['Internet delay', wait(r.netMs, r.netLoss)],
+      ['Signal', `${qualWord(avg)}, ${dbm(Math.round(avg))} dBm`]].map(([k, v]) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`).join('') : '');
 }
 function renderRooms() {
   shownHome = home;
   const here = rooms.filter(r => r.ssid === home), all = [...here, ...rooms.filter(r => r.ssid !== home)];
-  $('rList').innerHTML = !rooms.length ? '<h3>Your rooms will appear here</h3><p>Start next to the router, then go to the room that gives you trouble.</p>'
+  $('rList').innerHTML = !rooms.length ? '<h3>Your rooms will appear here</h3><p>Two are enough to start: the one that gives you trouble, and the one with the router.</p>'
     : (here.length ? `<p class="lead" style="margin-top:0">${esc(roomAdvice(here))}</p>` : '')
     + (here.some(r => outdated(r, rooms)) ? '<p>Some readings are older. If you moved the router, measure those rooms again too.</p>' : '')
     + all.map(r => `<div class="room"><div class="rh"><span>${esc(r.name)}</span><span style="color:${color(r.avg)}">${r.avg <= DEAD ? 'No signal' : qualWord(r.avg)}</span></div>
       <div class="meter"><b style="width:${quality(r.avg)}%;background:${color(r.avg)}"></b></div><div>${goodFor(r)}</div>${change(r) ? `<div>${esc(change(r))}</div>` : ''}
-      <div class="label">${esc([r.ssid !== home ? r.ssid || 'Hidden network' : '', r.avg <= DEAD ? '' : `${dbm(Math.round(r.avg))} dBm on ${r.band}`, new Date(r.at).toLocaleDateString(undefined, {dateStyle: 'medium'}) + (outdated(r, rooms) ? ' (older reading)' : '')].filter(Boolean).join(' · '))}</div>
-      <div class="brow">${r.ssid === home ? `<button class="btn" data-again="${esc(r.name)}" aria-label="Measure ${esc(r.name)} again">Measure again</button>` : ''}<button class="btn" data-del="${rooms.indexOf(r)}" aria-label="Remove ${esc(r.name)}">Remove</button></div></div>`).join('')
+      <div class="label">${esc([r.ssid !== home ? r.ssid || 'Hidden network' : '', r.avg <= DEAD ? '' : `${dbm(Math.round(r.avg))} dBm on ${r.band}`, r.mbps ? `${speed(r.mbps)} Mbps` : '', new Date(r.at).toLocaleDateString(undefined, {dateStyle: 'medium'}) + (outdated(r, rooms) ? ' (older reading)' : '')].filter(Boolean).join(' · '))}</div>
+      <div class="brow">${r.ssid === home ? `<button class="btn" data-again="${esc(r.name)}" aria-label="Test ${esc(r.name)} again">Test again</button>` : ''}<button class="btn" data-del="${rooms.indexOf(r)}" aria-label="Remove ${esc(r.name)}">Remove</button></div></div>`).join('')
     + '<button class="btn wide" id="rCopy">Copy these results</button>';
 }
 $('rList').onclick = async e => {
@@ -1022,7 +1024,7 @@ $('rList').onclick = async e => {
     const r = rooms[+b.dataset.del];
     if (confirm(`Remove ${r.name}?`)) { rooms = rooms.filter(q => q !== r); store('radarRooms', JSON.stringify(rooms)); renderRooms(); }
   } else {
-    const t = 'WiFi results\n' + rooms.map(r => `${r.name}: ${r.avg <= DEAD ? 'no connection' : `${qualWord(r.avg)}, ${Math.round(r.avg)} dBm on ${r.band}`}`).join('\n');
+    const t = 'WiFi results\n' + rooms.map(r => `${r.name}: ${r.avg <= DEAD ? 'no connection' : `${qualWord(r.avg)}, ${Math.round(r.avg)} dBm on ${r.band}${r.mbps ? `, ${speed(r.mbps)} Mbps` : ''}${r.verdict ? `. ${r.verdict}` : ''}`}`).join('\n');
     try { await navigator.clipboard.writeText(t); toast('Copied'); } catch (err) { toast('Copying was blocked by the browser'); }
   }
 };
@@ -1051,6 +1053,7 @@ const loadsFor = (b, own) => b === '2.4 GHz' ? [1, 6, 11].map(c => load(rivals(b
   : b === '5 GHz' ? FIVE.map(f => load(rivals(b, own), ...f)) : [];
 function chAdvice(b, own) {
   const all = loadsFor(b, own), num = l => l.label.split('\u2013')[0], least = ls => ls.reduce((p, q) => q.sum < p.sum ? q : p);
+  if (own && !aps.some(a => a !== own && !(nameOf(own) && nameOf(a) === nameOf(own)))) return 'No other networks are visible right now, so the channel can\'t be judged.';
   if (!aps.some(a => a.band === b)) return `No ${b} networks here.`;
   if (!all.length) return '6 GHz is rarely crowded, so any channel is fine.';
   const usable = b === '5 GHz' ? [all[0], all[5]] : all, mine = own && own.band === b && span(own);
@@ -1072,7 +1075,7 @@ function renderChannels() {
   $('cHow').textContent = /quieter|better choice/.test(adv) ? 'Easiest: restart your router. If its channel is set to Auto, it picks a quiet one. Or open the router\'s app or settings page, find WiFi channel, and choose the number above.' : '';
   const ls = loadsFor(b, own), top = Math.max(1, ...ls.map(l => l.sum));
   $('cLoads').style.display = ls.length ? '' : 'none';
-  $('cLoads').innerHTML = '<h3>How busy each channel is</h3>' + ls.map(l => `<div class="load"><span>${l.label}</span><div class="meter"><b style="width:${l.sum / top * 100}%;background:var(--ink-2)"></b></div><span>${l.count ? `${l.count} network${l.count === 1 ? '' : 's'}` : 'free'}</span></div>`).join('')
+  $('cLoads').innerHTML = '<h3 style="margin-top:16px">How busy each channel is</h3>' + ls.map(l => `<div class="load"><span>${l.label}</span><div class="meter"><b style="width:${l.sum / top * 100}%;background:var(--ink-2)"></b></div><span>${l.count ? `${l.count} network${l.count === 1 ? '' : 's'}` : 'free'}</span></div>`).join('')
     + (b === '5 GHz' ? '<p class="fine">52–144 are shared with weather and airport radar, so routers sometimes have to jump off them.</p>' : '');
   drawChannels(b, adv);
 }
@@ -1102,22 +1105,32 @@ function drawChannels(b, adv) {
   }
   el.setAttribute('aria-label', `Chart of ${list.length} networks on ${b}. ${adv}`);
 }
-addEventListener('resize', () => { if (view === 'channels') renderChannels(); });
+addEventListener('resize', () => { if (view === 'fix') renderChannels(); });
 
 // ---------- check
 const finding = ([lv, title, text]) => `<div class="find">${icon(lv, `style="color:var(--${{good: 'strong', note: 'ink-2', warn: 'fair'}[lv]})"`)}<div><b>${esc(title)}</b><p>${esc(text)}</p></div></div>`;
+const speed = m => m < 10 ? m.toFixed(1) : Math.round(m);
+const wait = (v, l) => v == null ? 'no answer' : `${Math.max(1, Math.round(v))} ms${l > .05 ? `, ${Math.round(l * 100)}% lost` : ''}`;
+// [level, title, what to do, cause]. A slow ping alone proves nothing: routers answer pings last.
 function verdict(r) {
-  const up = r.netMs != null || r.mbps != null;
-  if (!up && r.routerMs != null) return ['warn', 'The internet is down, not your WiFi', 'Your router answers but nothing beyond it does. Restart the router; if that doesn\'t help, contact your provider.'];
-  if (!up) return ['warn', 'Nothing answered', 'Neither the router nor the internet replied. Move closer to the router and try again. If you\'re next to it, restart it.'];
-  if (!r.names) return ['warn', 'Websites can\'t be found', 'You\'re online, but looking up website names fails, so pages won\'t open. Restart the router. If you use a private DNS or a VPN, turn it off and test again.'];
-  if (r.routerMs != null && (r.routerMs > 40 || r.routerLoss > .15)) return ['warn', 'Your WiFi is the slow part', 'The link between you and the router is delayed or losing data. Move closer, or look at the Rooms and Channels tabs.'];
-  if (r.netLoss > .15 || (r.netMs || 0) - (r.routerMs || 0) > 120) return ['warn', 'The internet connection is the slow part', 'The delay happens beyond your router. Moving around the house won\'t fix it.'];
-  if (r.mbps == null) return ['note', 'Connected, but the download test failed', 'Your router and the internet answer, but nothing could be downloaded. Test again. If it keeps failing, restart the router.'];
-  if (r.rssi != null && r.rssi <= -70) return ['note', 'It works, but the signal here is weak', 'Speed and calls may come and go. Measure this spot in Rooms to see how it compares.'];
-  if (r.mbps < 25) return ['note', 'It works, but downloads are slow', 'Run the test again next to the router. If it\'s still slow there, the internet connection is the limit.'];
-  if (r.routerMs == null) return ['good', 'Your internet connection looks fine', 'Your router doesn\'t answer pings, so the WiFi part couldn\'t be tested on its own.'];
-  return ['good', 'WiFi and internet both look fine', 'Quick answers from your router and from the internet.'];
+  const up = r.netMs != null || r.mbps != null, weak = r.rssi <= -70, shaky = r.routerMs != null && (r.routerMs > 40 || r.routerLoss > .15);
+  if (!up && r.routerMs != null) return ['warn', 'The internet is down, not your WiFi', 'Your router answers but nothing beyond it does. Restart the router; if that doesn\'t help, contact your provider.', 'internet'];
+  if (!up) return ['warn', 'Nothing answered', 'Neither the router nor the internet replied. Move closer to the router and try again. If you\'re next to it, restart it.', ''];
+  if (!r.names) return ['warn', 'Websites can\'t be found', 'You\'re online, but looking up website names fails, so pages won\'t open. Restart the router. If you use a private DNS or a VPN, turn it off and test again.', 'internet'];
+  if (r.mbps == null) return ['note', 'Connected, but the download test failed', 'Your router and the internet answer, but nothing could be downloaded. Test again. If it keeps failing, restart the router.', ''];
+  if (r.mbps >= 25) return weak ? ['note', 'Working now, but the signal is weak', 'It\'s fast enough at the moment. With a signal this weak, it may come and go.', 'wifi']
+    : ['good', 'All good here', 'Fast enough for video, calls and downloads.', 'none'];
+  if (weak) return ['warn', 'The WiFi is the slow part here', 'The signal in this spot is weak. Move closer to the router, or bring the router or an extender closer.', 'wifi'];
+  if (shaky) return ['warn', 'The WiFi is the slow part here', 'The signal is fine but the link to the router is struggling. See Router channel on this page, or restart the router.', 'wifi'];
+  return ['warn', 'The internet is the slow part, not your WiFi', 'The signal here is good, but downloads are slow. Test next to the router too. If it\'s slow there as well, talk to your provider: moving the router won\'t help.', 'internet'];
+}
+async function testNet(tell) {
+  tell('Asking your router and the internet…');
+  const r = await (await fetch('/api/check', {method: 'POST'})).json();
+  tell('Measuring download speed…');
+  r.mbps = r.demo ? 84 : r.netMs == null ? null : await download();
+  r.names = r.names || r.mbps != null;
+  return r;
 }
 async function download() {
   const stop = new AbortController(), kill = setTimeout(() => stop.abort(), 12000);
@@ -1131,22 +1144,6 @@ async function download() {
   clearTimeout(kill);
   return bytes > 1e5 && secs > 0 ? bytes * 8 / secs / 1e6 : null;
 }
-$('kGo').onclick = async () => {
-  const out = $('kOut'), busy = t => out.innerHTML = `<p style="margin-top:12px;color:var(--ink)">${t}</p>`;
-  $('kGo').disabled = true; busy('Asking your router and the internet…');
-  try {
-    const r = await (await fetch('/api/check', {method: 'POST'})).json();
-    busy('Measuring download speed…');
-    r.mbps = r.demo ? 84 : r.netMs == null ? null : await download();
-    r.names = r.names || r.mbps != null;
-    const o = ownAp(); r.rssi = o ? o.rssi : null;
-    const ms = (v, l) => v == null ? 'no answer' : `${Math.max(1, Math.round(v))} ms${l > .05 ? `, ${Math.round(l * 100)}% lost` : ''}`;
-    out.innerHTML = finding(verdict(r)) + [['Router delay', ms(r.routerMs, r.routerLoss)], ['Internet delay', ms(r.netMs, r.netLoss)],
-      ['Download', r.mbps == null ? 'couldn\'t measure' : `about ${r.mbps < 10 ? r.mbps.toFixed(1) : Math.round(r.mbps)} Mbps`],
-      ...(o ? [['Signal here', `${qualWord(o.rssi)}, ${dbm(o.rssi)} dBm`]] : [])].map(([k, v]) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`).join('');
-  } catch (e) { busy('The test stopped unexpectedly. Is the radar still running in its window?'); }
-  $('kGo').disabled = false; $('kGo').textContent = 'Test again';
-};
 function safety(own) {
   const f = [], sec = a => (a.security || '').trim(), open = a => /^(open|none|--)$/i.test(sec(a));
   if (!own) f.push(['note', 'Not connected to WiFi', 'Connect to your network to check it.']);

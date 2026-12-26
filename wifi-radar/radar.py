@@ -18,6 +18,7 @@ Updates itself from the repo's "wifi-radar-pc-latest" GitHub release.
 
 import argparse
 import hashlib
+import ipaddress
 import json
 import math
 import os
@@ -359,6 +360,8 @@ def parse_corewlan(data):
         ssid, chn = n.get("ssid") or "", n.get("channel")
         if n.get("bssid"):
             key = n["bssid"]
+        elif n is conn:
+            key = "mac-connected"          # the others may swap places, this one never does
         elif ssid:
             key = "mac-" + hashlib.md5((ssid + str(chn)).encode()).hexdigest()[:10]
         else:
@@ -372,21 +375,24 @@ def parse_corewlan(data):
 
 
 SCAN_NOTE = None      # why the list is incomplete, shown on the page
+SCAN_DETAILS = {}     # what macOS answered, without names, for the "Copy details" button
 
 
 def scan_macos():
-    global SCAN_NOTE
+    global SCAN_NOTE, SCAN_DETAILS
+    data, nets = {}, []
     try:
         data = corewlan("scan")
         nets = parse_corewlan(data)
-        if nets:
-            SCAN_NOTE = None
-            return nets
-        why = data.get("error") or f"{len(data.get('nets', []))} networks, none with a signal level"
+        why = data.get("error") or ("" if len(nets) > 1 else f"{len(data.get('nets', []))} networks returned, {len(nets)} with a signal level")
     except Exception as e:
         why = str(e) or e.__class__.__name__
-    SCAN_NOTE = f"macOS only shared the network you're on, so others are missing. Reason: {why}"
-    return scan_macos_profiler()
+    SCAN_NOTE = f"macOS may be hiding nearby networks from the radar. Reason: {why}" if why else None
+    SCAN_DETAILS = {"build": VERSION, "macOS": platform.mac_ver()[0], "python": platform.python_version(), "problem": why,
+                    "returned": len(data.get("nets", [])), "usable": len(nets),
+                    "sample": [{k: (bool(v) if k in ("ssid", "bssid") else repr(v)) for k, v in n.items()}
+                               for n in data.get("nets", [])[:5]]}
+    return nets or scan_macos_profiler()
 
 
 def live_macos():
@@ -671,6 +677,40 @@ def validate_update(src, html, version):
         raise ValueError("downloaded index.html looks incomplete")
 
 
+def trial_run(src, html, timeout=20):
+    """Start the new version from a temporary folder and make sure it really works.
+    A version that can't start could never offer the update that repairs it."""
+    folder = tempfile.mkdtemp(prefix="wifi-radar-")
+    proc = None
+    try:
+        for name, body in (("radar.py", src), ("index.html", html)):
+            with open(os.path.join(folder, name), "w", encoding="utf-8", newline="\n") as f:
+                f.write(body)
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        proc = subprocess.Popen([sys.executable, os.path.join(folder, "radar.py"), "--demo", "--no-browser",
+                                 "--no-update-check", "--port", str(port)],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        local = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        end = time.time() + timeout
+        while time.time() < end and proc.poll() is None:
+            try:
+                scan = json.loads(local.open(f"http://127.0.0.1:{port}/api/scan", timeout=2).read())
+                page = local.open(f"http://127.0.0.1:{port}/", timeout=2).read()
+                if scan["aps"] and page:
+                    return
+            except (OSError, ValueError, KeyError):
+                pass
+            time.sleep(0.2)
+        raise RuntimeError("the new version didn't start properly, so your current one was kept")
+    finally:
+        if proc:
+            proc.kill()
+            proc.wait()
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 class Updater:
     """Checks the GitHub release for a newer build; installs it and restarts on request."""
 
@@ -722,6 +762,7 @@ class Updater:
         try:
             src, html = self._get("radar.py"), self._get("index.html")
             validate_update(src, html, info["version"])
+            trial_run(src, html)
             for name, body in (("radar.py", src), ("index.html", html)):
                 path = os.path.join(HERE, name)
                 if os.path.exists(path):
@@ -753,6 +794,20 @@ def restart():
 
 # ------------------------------------------------------------------ server
 
+def host_allowed(host):
+    """Names a browser may use for this server. An unknown name means some website has pointed its own
+    address at this computer (DNS rebinding); a plain IP address or this computer's name can't be faked."""
+    name = re.sub(r":\d+$", "", (host or "").strip()).strip("[]").lower()
+    own = socket.gethostname().lower()
+    if name in ("localhost", own, own.split(".")[0], own.split(".")[0] + ".local"):
+        return True
+    try:
+        ipaddress.ip_address(name)
+        return True
+    except ValueError:
+        return False
+
+
 def make_handler(radar, updater):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -768,9 +823,21 @@ def make_handler(radar, updater):
         def json(self, obj, code=200):
             self.send(code, json.dumps(obj).encode(), "application/json")
 
+        def refused(self):
+            host, origin = self.headers.get("Host"), self.headers.get("Origin")
+            other_site = self.command == "POST" and origin is not None and origin.split("://")[-1] != host
+            if host_allowed(host) and not other_site:
+                return False
+            self.send(403, b"not allowed", "text/plain")
+            return True
+
         def do_GET(self):
+            if self.refused():
+                return
             if self.path.startswith("/api/scan"):
                 self.json(radar.snapshot())
+            elif self.path.startswith("/api/details"):
+                self.json(SCAN_DETAILS)
             elif self.path.startswith("/api/version"):
                 if "check=1" in self.path:
                     updater.check()
@@ -782,7 +849,11 @@ def make_handler(radar, updater):
                 self.send(404, b"not found", "text/plain")
 
         def do_POST(self):
+            if self.refused():
+                return
             if self.path.startswith("/api/update"):
+                if not ipaddress.ip_address(self.client_address[0]).is_loopback:
+                    return self.send(403, b"update from the computer itself", "text/plain")
                 threading.Thread(target=updater.apply, daemon=True).start()
                 self.json({"ok": True}, 202)
             elif self.path.startswith("/api/check"):
