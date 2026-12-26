@@ -144,6 +144,9 @@ class FeaturesTest {
         assertEquals(listOf("Bedroom", "Bedroom 2"), m.places().map { it.name })
         assertEquals("Weakest: near Bedroom, fair signal. Strongest: near Bedroom 2.", m.summary())
         assertTrue(WalkMap().apply { repeat(12) { step(0f); sample(-50) } }.summary()!!.startsWith("Good signal everywhere"))
+        // strongest spot far from any named room, as on the second real walk
+        val n = WalkMap().apply { repeat(4) { step(0f); sample(-40) }; repeat(16) { step(0f); sample(-55) }; label("Bedroom"); repeat(4) { step(0f); sample(-66) } }
+        assertEquals("Weakest: near Bedroom, fair signal. Strongest: where you started.", n.summary())
         val v = WalkView(RuntimeEnvironment.getApplication()).apply { map = m; heading = 30f }
         v.measure(View.MeasureSpec.makeMeasureSpec(768, View.MeasureSpec.EXACTLY), 0); v.layout(0, 0, v.measuredWidth, v.measuredHeight)
         val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(Canvas(bmp))

@@ -161,17 +161,18 @@ class WalkMap {
         return out.map { it.second }
     }
 
-    private fun near(p: P): String? = places().map { it to hypot(it.x - p.x, it.y - p.y) }.filter { it.second <= 6 }.minByOrNull { it.second }?.first?.name
+    private fun near(p: P): String? = (places().map { it to hypot(it.x - p.x, it.y - p.y) }.filter { it.second <= 6 }.minByOrNull { it.second }?.let { "near ${it.first.name}" }
+        ?: if (hypot(p.x, p.y) <= 6) "where you started" else null)
 
     /** Says in words what the map shows: the same two spots, judged the same way. */
     fun summary(): String? {
         val (worst, level) = extreme(weakest = true) ?: return null
         val top = extreme(weakest = false)?.first?.let { near(it) }
-        if (level > -60) return "Good signal everywhere you walked." + (top?.let { " Strongest near $it." } ?: "")
+        if (level > -60) return "Good signal everywhere you walked." + (top?.let { " Strongest: $it." } ?: "")
         val where = near(worst)
         val word = if (level < -90) "no usable signal" else "${qualityWord(level).lowercase()} signal"
-        return "Weakest: ${where?.let { "near $it" } ?: "the spot marked on the map"}, $word." +
-            if (top != null && top != where) " Strongest: near $top." else ""
+        return "Weakest: ${where ?: "the spot with the red ring"}, $word." +
+            if (top == null) " Strongest: the spot with the white ring." else if (top != where) " Strongest: $top." else ""
     }
 
     val accessPoints: Int get() = samples.filter { it.rssi != null }.distinctBy { it.bssid }.size

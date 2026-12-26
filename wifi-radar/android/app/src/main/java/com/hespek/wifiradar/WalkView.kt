@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.util.AttributeSet
@@ -55,7 +56,8 @@ class WalkView(ctx: Context, attrs: AttributeSet? = null) : View(ctx, attrs) {
         m.trail.forEachIndexed { n, p -> if (n == 0) path.moveTo(sx(p.x), sy(p.y)) else path.lineTo(sx(p.x), sy(p.y)) }
         line.color = 0x80E6F5EC.toInt(); line.strokeWidth = 2 * dp
         c.drawPath(path, line)
-        for (s in m.samples) mark(c, sx(s.x), sy(s.y), s.rssi)
+        dots.clear()
+        for (s in m.samples) { mark(c, sx(s.x), sy(s.y), s.rssi); dots.add(PointF(sx(s.x), sy(s.y))) }
 
         text.textSize = 12 * dp; text.textAlign = Paint.Align.CENTER
         taken.clear()
@@ -123,19 +125,24 @@ class WalkView(ctx: Context, attrs: AttributeSet? = null) : View(ctx, attrs) {
 
     private val taken = ArrayList<RectF>()     // rings and arrow first, then names from [firstName] on
     private var firstName = 0
+    private val dots = ArrayList<PointF>()
 
-    /** Writes [s] beside a point without covering another name, a ring or the arrow; drops it if it isn't [needed]. */
+    /** Writes [s] beside a point without covering another name, a ring or the arrow, and over as few readings as it can; drops it if it isn't [needed]. */
     private fun label(c: Canvas, s: String, x: Float, y: Float, needed: Boolean = true) {
         val w = text.measureText(s) / 2 + 5 * dp; val h = 9 * dp
         fun box(dx: Float, dy: Float): RectF {
             val cx = (x + dx).coerceIn(w, width - w); val cy = (y + dy).coerceIn(HEAD + h, HEAD + width - h)
             return RectF(cx - w, cy - h, cx + w, cy + h)
         }
-        val spots = listOf(23f, 42f, 61f, 80f).flatMap { d ->
+        val spots = listOf(23f, 42f, 61f, 80f).flatMapIndexed { far, d ->
             val v = d * dp; val side = w + (d - 9) * dp
-            listOf(box(0f, -v), box(0f, v), box(side, 0f), box(-side, 0f))
+            val corner = v * 0.8f
+            listOf(box(0f, -v), box(0f, v), box(side, 0f), box(-side, 0f), box(side, -corner), box(-side, -corner), box(side, corner), box(-side, corner))
+                .map { it to far }
         }
-        val r = spots.firstOrNull { b -> taken.none { RectF.intersects(it, b) } } ?: if (needed) spots[0] else return
+        val r = spots.filter { (b, _) -> taken.none { RectF.intersects(it, b) } }
+            .minByOrNull { (b, far) -> dots.count { it.x > b.left - 4 * dp && it.x < b.right + 4 * dp && it.y > b.top - 4 * dp && it.y < b.bottom + 4 * dp } + far * 1.5 }?.first
+            ?: if (needed) spots[0].first else return
         taken.add(r)
         fill.color = 0xD904110A.toInt()
         c.drawRoundRect(r, 5 * dp, 5 * dp, fill)

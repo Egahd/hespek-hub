@@ -316,7 +316,8 @@ class MainActivity : Activity(), SensorEventListener {
                 run { top = insets.systemWindowInsetTop; bottom = insets.systemWindowInsetBottom
                       left = insets.systemWindowInsetLeft; right = insets.systemWindowInsetRight }
             }
-            root.setPadding(pad + left, pad + top, pad + right, pad)
+            shell.setPadding(0, top, 0, 0)               // not on the scrolling part, or it slides under the clock
+            root.setPadding(pad + left, pad, pad + right, pad)
             bar.setPadding(left, 0, right, bottom)
             insets
         }

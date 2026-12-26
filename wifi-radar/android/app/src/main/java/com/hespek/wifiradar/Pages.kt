@@ -272,7 +272,6 @@ class WalkPage(a: Activity, box: LinearLayout, private val hasCompass: Boolean, 
     }
 
     private fun show() {
-        val best = map.strongest()
         val o = own
         view.map = map; view.walking = walking; view.invalidate()
         val ready = hasCompass && problem == null
@@ -300,7 +299,7 @@ class WalkPage(a: Activity, box: LinearLayout, private val hasCompass: Boolean, 
             paused -> "Paused, because you left the app. Go back to where the arrow is, then tap Resume."
             map.steps == 0 && o == null -> "Connect to your WiFi first. The map follows the network you're on."
             map.steps == 0 -> "Walk through your home to see where the signal is strong, and where it dies."
-            else -> listOfNotNull(rooms, if (best != null) "The strongest spot is usually near the router or an extender." else null).joinToString(" ")
+            else -> listOfNotNull(rooms, if (rooms?.contains("Strongest") == true) "That's usually close to the router or an extender." else null).joinToString(" ")
                 .ifEmpty { "Walk finished. It was too short to show much: try a longer one." }
         }
         view.contentDescription = "Map of your walk. " + listOfNotNull(rooms, msg.text).distinct().joinToString(" ")
