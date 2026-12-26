@@ -244,7 +244,8 @@ class Updates(unittest.TestCase):
     def test_server_only_answers_its_own_page(self):
         radar_ = radar.Radar(demo=True)
         radar_.merge(radar_.demo.scan())
-        srv = radar.ThreadingHTTPServer(("127.0.0.1", 0), radar.make_handler(radar_, radar.Updater(enabled=False)))
+        with mock.patch("socket.getfqdn", side_effect=AssertionError("slow on a Mac")):
+            srv = radar.Server(("127.0.0.1", 0), radar.make_handler(radar_, radar.Updater(enabled=False)))
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         port = srv.server_address[1]
 

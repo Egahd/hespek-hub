@@ -36,6 +36,7 @@ import time
 import urllib.error
 import urllib.request
 import webbrowser
+import socketserver
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 VERSION = 0  # stamped with the build number by CI; 0 = running from a source checkout
@@ -677,7 +678,7 @@ def validate_update(src, html, version):
         raise ValueError("downloaded index.html looks incomplete")
 
 
-def trial_run(src, html, timeout=20):
+def trial_run(src, html, timeout=45):
     """Start the new version from a temporary folder and make sure it really works.
     A version that can't start could never offer the update that repairs it."""
     folder = tempfile.mkdtemp(prefix="wifi-radar-")
@@ -864,11 +865,18 @@ def make_handler(radar, updater):
     return Handler
 
 
+class Server(ThreadingHTTPServer):
+    def server_bind(self):
+        # the standard version also looks up this computer's name, which can hang for half a minute on a Mac
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 def serve(host, port, handler):
     # after a self-update the old process may still be letting go of the port
     for attempt in range(20):
         try:
-            return ThreadingHTTPServer((host, port), handler)
+            return Server((host, port), handler)
         except OSError:
             if attempt == 19:
                 raise
