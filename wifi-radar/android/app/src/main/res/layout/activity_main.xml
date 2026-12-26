@@ -186,13 +186,12 @@
                 android:layout_width="match_parent"
                 android:layout_height="48dp"
                 android:layout_marginTop="12dp"
-                android:background="@drawable/btn_primary"
+                android:background="@drawable/btn"
                 android:stateListAnimator="@null"
-                android:text="Track my connection"
+                android:text="Track the signal as I walk"
                 android:textAllCaps="false"
-                android:textColor="#03140A"
+                android:textColor="@color/ink"
                 android:textSize="15sp"
-                android:textStyle="bold"
                 android:visibility="gone" />
         </LinearLayout>
 
@@ -579,18 +578,6 @@
             android:visibility="gone" />
         <LinearLayout
             android:id="@+id/pageRooms"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:visibility="gone" />
-        <LinearLayout
-            android:id="@+id/pageChannels"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:visibility="gone" />
-        <LinearLayout
-            android:id="@+id/pageCheck"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"

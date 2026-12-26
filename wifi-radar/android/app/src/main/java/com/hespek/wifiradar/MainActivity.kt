@@ -86,11 +86,11 @@ class MainActivity : Activity(), SensorEventListener {
 
     // tabs
     private var tab = 0
-    private val pages by lazy { listOf(R.id.pageRadar, R.id.pageWalk, R.id.pageRooms, R.id.pageChannels, R.id.pageCheck).map { findViewById<LinearLayout>(it) } }
+    private val pages by lazy { listOf(R.id.pageRadar, R.id.pageRooms, R.id.pageWalk).map { findViewById<LinearLayout>(it) } }
     internal lateinit var walk: WalkPage
     internal lateinit var rooms: RoomsPage
     private lateinit var channels: ChannelsPage
-    internal lateinit var checks: CheckPage
+    private lateinit var safety: SafetyPage
 
     private lateinit var status: TextView
     private lateinit var banner: TextView
@@ -182,16 +182,15 @@ class MainActivity : Activity(), SensorEventListener {
     }
 
     private fun setupTabs() {
-        walk = WalkPage(this, pages[1], rotationSensor != null && sensors?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null) { on ->
+        walk = WalkPage(this, pages[2], rotationSensor != null && sensors?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null) { on ->
             val acc = sensors?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
             if (on) sensors?.registerListener(this, acc, SensorManager.SENSOR_DELAY_GAME) else sensors?.unregisterListener(this, acc)
         }
-        rooms = RoomsPage(this, pages[2], ::report)
-        channels = ChannelsPage(this, pages[3])
-        checks = CheckPage(this, pages[4])
+        rooms = RoomsPage(this, pages[1], ::report)
+        channels = ChannelsPage(this, pages[1])
+        safety = SafetyPage(this, pages[1])
         val bar = findViewById<LinearLayout>(R.id.tabs)
-        listOf("Radar" to R.drawable.ic_tab_radar, "Walk" to R.drawable.ic_tab_walk, "Rooms" to R.drawable.ic_tab_rooms,
-            "Channels" to R.drawable.ic_tab_channels, "Check" to R.drawable.ic_tab_check).forEachIndexed { i, (name, icon) ->
+        listOf("Radar" to R.drawable.ic_tab_radar, "Fix my WiFi" to R.drawable.ic_tab_check, "Walk map" to R.drawable.ic_tab_walk).forEachIndexed { i, (name, icon) ->
             bar.addView(TextView(this).apply {
                 text = name; setTextSize(TypedValue.COMPLEX_UNIT_PX, minOf(12 * resources.configuration.fontScale, 16f) * dp); gravity = Gravity.CENTER; maxLines = 1
                 setCompoundDrawablesRelativeWithIntrinsicBounds(0, icon, 0, 0); compoundDrawablePadding = (2 * dp).toInt()
@@ -201,24 +200,17 @@ class MainActivity : Activity(), SensorEventListener {
                 accessibilityDelegate = object : View.AccessibilityDelegate() {
                     override fun onInitializeAccessibilityNodeInfo(v: View, info: AccessibilityNodeInfo) {
                         super.onInitializeAccessibilityNodeInfo(v, info)
-                        info.extras.putCharSequence("AccessibilityNodeInfo.roleDescription", "Tab ${i + 1} of 5")
+                        info.extras.putCharSequence("AccessibilityNodeInfo.roleDescription", "Tab ${i + 1} of 3")
                     }
                 }
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         }
-        // people arrive with a problem, not a tab in mind
-        findViewById<LinearLayout>(R.id.idle).apply {
-            addView(TextView(context).apply { text = "Having trouble?"; textSize = 14f; setTextColor(getColor(R.color.dim)) },
-                LinearLayout.LayoutParams(-1, -2).apply { topMargin = (14 * dp).toInt() })
-            val row = LinearLayout(context)
-            listOf("Bad in one room" to 2, "Slow everywhere" to 4).forEachIndexed { n, (words, to) ->
-                row.addView(Button(context).apply {
-                    text = words; isAllCaps = false; textSize = 14f; stateListAnimator = null; minHeight = (48 * dp).toInt()
-                    setBackgroundResource(R.drawable.btn); setTextColor(getColor(R.color.ink)); setOnClickListener { showTab(to) }
-                }, LinearLayout.LayoutParams(0, -2, 1f).apply { if (n == 0) marginEnd = (8 * dp).toInt() })
-            }
-            addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (6 * dp).toInt() })
-        }
+        // the question people open this app with, answered in one tap
+        findViewById<LinearLayout>(R.id.idle).addView(Button(this).apply {
+            text = "Test my WiFi here"; isAllCaps = false; textSize = 15f; stateListAnimator = null; minHeight = (48 * dp).toInt()
+            setBackgroundResource(R.drawable.btn_primary); setTextColor(0xFF03140A.toInt()); setTypeface(null, Typeface.BOLD)
+            setOnClickListener { showTab(1); rooms.start("") }
+        }, 3, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (12 * dp).toInt() })
         showTab(0)
     }
 
@@ -242,8 +234,7 @@ class MainActivity : Activity(), SensorEventListener {
     /** Plain-text summary for the Share button. */
     private fun report() = buildString {
         appendLine("WiFi results")
-        rooms.rooms.forEach { r -> appendLine("${r.name}: " + if (r.dead) "no connection" else "${qualityWord(r.avg)}, ${r.avg.roundToInt()} dBm on ${r.band}") }
-        checks.last?.let { r -> appendLine(); appendLine(NetCheck.verdict(r).title); checks.lines(r).forEach { (k, v) -> appendLine("$k: $v") } }
+        rooms.rooms.forEach { r -> appendLine("${r.name}: " + if (r.dead) "no connection" else "${qualityWord(r.avg)}, ${r.avg.roundToInt()} dBm on ${r.band}" + (r.mbps?.let { ", ${NetCheck.speedText(it)} Mbps" } ?: "") + (if (r.verdict.isEmpty()) "" else ". ${r.verdict}")) }
     }.trim()
 
     override fun onResume() {
@@ -297,7 +288,7 @@ class MainActivity : Activity(), SensorEventListener {
             .setNegativeButton("Not now", null).show()
     }
 
-    private fun setProblem(s: String?) { listOf(walk, rooms, channels, checks).forEach { it.problem = s } }
+    private fun setProblem(s: String?) { listOf(walk, rooms, channels, safety).forEach { it.problem = s } }
 
     private fun neededPermissions(): Array<String> {
         val p = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -472,8 +463,7 @@ class MainActivity : Activity(), SensorEventListener {
         val own = aps.values.firstOrNull { it.connected }
         walk.render(aps.values, own)
         rooms.render(aps.values, own)
-        if (tab == 3) channels.render(aps.values, own)
-        if (tab == 4) checks.render(aps.values, own)
+        if (tab == 1) { channels.render(aps.values, own); safety.render(aps.values, own) }
     }
 
     private fun renderList(shown: List<Ap>) {
@@ -560,7 +550,7 @@ class MainActivity : Activity(), SensorEventListener {
         row.addView(mid, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(TextView(this).apply {
             val top = "${dbm(ap.rssi)} dBm"
-            val t = SpannableString("$top\n${qualityWord(ap.smooth)} · ~${fmt(ap.distance)} m")
+            val t = SpannableString("$top\n${qualityWord(ap.smooth)} · ${roughDistance(ap.distance)}")
             t.setSpan(ForegroundColorSpan(col), 0, top.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             t.setSpan(StyleSpan(Typeface.BOLD), 0, top.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             t.setSpan(android.text.style.TypefaceSpan("monospace"), 0, top.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -584,7 +574,7 @@ class MainActivity : Activity(), SensorEventListener {
             else -> "Not connected to WiFi"
         }
         findViewById<TextView>(R.id.iText).text = if (c != null)
-            "${qualityWord(c.smooth)} signal, about ${fmt(c.distance)} m away. Track it to find the best spot, or tap any network."
+            "${qualityWord(c.smooth)} signal. The test takes about 15 seconds and uses up to 25 MB of WiFi data."
         else "Tap any network on the radar or in the list to track its signal as you walk."
         findViewById<View>(R.id.iTrack).visibility = if (c != null) View.VISIBLE else View.GONE
     }
@@ -606,8 +596,6 @@ class MainActivity : Activity(), SensorEventListener {
         }
         return s
     }
-
-    private fun fmt(d: Double) = if (d < 10) String.format(Locale.ROOT, "%.1f", d) else d.toInt().toString()
 
     // ------------------------------------------------------------ tracking
 
@@ -765,17 +753,16 @@ class MainActivity : Activity(), SensorEventListener {
         val ap = aps[sweepBssid]
         val res = s.result()
         if (res == null) {
-            sweepSub.text = "Do at least ${s.bins / 2} directions first (${s.covered}/${s.bins})."
+            sweepSub.text = "Do at least ${s.bins - 1} directions first (${s.covered}/${s.bins})."
             return
         }
         sweepActive = false
         ui.removeCallbacks(sweepTick)
-        ap?.bearing = res.bearing
-        ap?.bearingConfidence = res.confidence
+        ap?.bearing = if (res.clear) res.bearing else null         // no arrow is better than a wrong one
         sweepView.sweeping = false
         sweepView.target = null
         sweepView.hold = 0f
-        sweepView.bearing = res.bearing
+        sweepView.bearing = if (res.clear) res.bearing else null
         sweepView.invalidate()
         sweepDone.text = "Sweep again"
         updateSweepText()
@@ -803,11 +790,15 @@ class MainActivity : Activity(), SensorEventListener {
             sweepSub.text = "Hold the phone in front of your chest (any angle) and turn your whole body to face the arrow. " +
                 "When it says hold still, wait for the click. Your body blocks WiFi, so the signal is strongest when you face the router."
         } else {
-            val b = ap?.bearing ?: return
+            val b = ap?.bearing
+            if (b == null) {
+                sweepMsg.text = "No clear direction"
+                sweepSub.text = "The signal was too even as you turned, so any arrow would be a guess. Walls reflect WiFi. Move a few metres and sweep again."
+                return
+            }
             sweepMsg.text = turnText(b, h)
             val diff = abs(angleDiff(b, h)).roundToInt()
-            sweepSub.text = "Router is probably ${compassName(b)} of you (${b.roundToInt()}°) · confidence ${ap.bearingConfidence.lowercase(Locale.ROOT)}.\n" +
-                (if (ap.bearingConfidence == "LOW") "The signal barely changed as you turned. Try again away from walls and big metal objects. " else "") +
+            sweepSub.text = "Router is probably ${compassName(b)} of you (${b.roundToInt()}°).\n" +
                 (if (diff <= 20) "Walk this way and watch the dBm climb. " else "") +
                 "After you move a few metres, sweep again for a fresh fix."
         }
@@ -826,7 +817,7 @@ class MainActivity : Activity(), SensorEventListener {
             setSpan(RelativeSizeSpan(0.4f), num.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         tRssi.setTextColor(col)
-        findViewById<TextView>(R.id.tQual).text = SpannableString("${qualityWord(ap.smooth)}\nabout ${fmt(ap.distance)} m away").apply {
+        findViewById<TextView>(R.id.tQual).text = SpannableString("${qualityWord(ap.smooth)}\nProbably ${roughDistance(ap.distance)}").apply {
             val n = qualityWord(ap.smooth).length
             setSpan(ForegroundColorSpan(col), 0, n, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             setSpan(StyleSpan(Typeface.BOLD), 0, n, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -836,17 +827,11 @@ class MainActivity : Activity(), SensorEventListener {
         tBar.progressTintList = ColorStateList.valueOf(col)
         spark.set(ap.history.toList(), col)
 
-        val h = ap.history
-        if (h.size >= 4) {
-            val n = h.size
-            val diff = (h[n - 1] + h[n - 2]) / 2.0 - (h[n - 3] + h[n - 4]) / 2.0
-            when {
-                diff > 1.5 -> { tTrend.text = "▲ Getting stronger: you're moving closer"; tTrend.setTextColor(0xFF5CF59A.toInt()) }
-                diff < -1.5 -> { tTrend.text = "▼ Getting weaker: you're moving away"; tTrend.setTextColor(0xFFFF7A66.toInt()) }
-                else -> { tTrend.text = "— Steady"; tTrend.setTextColor(dimColor) }
-            }
-        } else {
-            tTrend.text = "Collecting readings…"; tTrend.setTextColor(dimColor)
+        when (trend(ap.history.toList(), if (ap.connected) 9 else 3)) {
+            1 -> { tTrend.text = "▲ Signal rising: keep going this way"; tTrend.setTextColor(0xFF5CF59A.toInt()) }
+            -1 -> { tTrend.text = "▼ Signal falling: try another way"; tTrend.setTextColor(0xFFFF7A66.toInt()) }
+            0 -> { tTrend.text = "— Steady"; tTrend.setTextColor(dimColor) }
+            else -> { tTrend.text = "Collecting readings…"; tTrend.setTextColor(dimColor) }
         }
 
         val b = ap.bearing

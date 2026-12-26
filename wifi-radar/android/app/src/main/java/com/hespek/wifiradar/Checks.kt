@@ -14,7 +14,8 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
 enum class Level { GOOD, NOTE, WARN }
-class Finding(val level: Level, val title: String, val detail: String)
+class Finding(val level: Level, val title: String, val detail: String, val cause: Cause = Cause.UNKNOWN)
+enum class Cause { UNKNOWN, NONE, WIFI, INTERNET }
 
 object Safety {
     /** What can be told from the scan alone. It can't prove a network is safe. */
@@ -44,23 +45,25 @@ object Safety {
 
 /** Times are milliseconds, null when nothing answered. Loss is 0..1. [names]: website names can be looked up. */
 class NetResult(val routerMs: Double?, val routerLoss: Double, val netMs: Double?, val netLoss: Double, val mbps: Double?,
-                val linkMbps: Int, val names: Boolean = true, val rssi: Int? = null)
+                val names: Boolean = true, val rssi: Int? = null)
 
 object NetCheck {
-    /** Is it the WiFi or the internet? */
+    const val FAST_MBPS = 25.0
+
+    /** Is it the WiFi or the internet? A slow ping alone proves nothing: phones and routers put pings last to save power. */
     fun verdict(r: NetResult): Finding {
         val netUp = r.netMs != null || r.mbps != null
+        val weak = (r.rssi ?: 0) <= -70
+        val shaky = r.routerMs != null && (r.routerMs > 40 || r.routerLoss > 0.15)
         return when {
-            !netUp && r.routerMs != null -> Finding(Level.WARN, "The internet is down, not your WiFi", "Your router answers but nothing beyond it does. Restart the router; if that doesn't help, contact your provider.")
+            !netUp && r.routerMs != null -> Finding(Level.WARN, "The internet is down, not your WiFi", "Your router answers but nothing beyond it does. Restart the router; if that doesn't help, contact your provider.", Cause.INTERNET)
             !netUp -> Finding(Level.WARN, "Nothing answered", "Neither the router nor the internet replied. Move closer to the router and try again. If you're next to it, restart it.")
-            !r.names -> Finding(Level.WARN, "Websites can't be found", "You're online, but looking up website names fails, so pages won't open. Restart the router. If you use a private DNS or a VPN, turn it off and test again.")
-            r.routerMs != null && (r.routerMs > 40 || r.routerLoss > 0.15) -> Finding(Level.WARN, "Your WiFi is the slow part", "The link between you and the router is delayed or losing data. Move closer, or look at the Rooms and Channels tabs.")
-            r.netLoss > 0.15 || (r.netMs ?: 0.0) - (r.routerMs ?: 0.0) > 120 -> Finding(Level.WARN, "The internet connection is the slow part", "The delay happens beyond your router. Moving around the house won't fix it.")
+            !r.names -> Finding(Level.WARN, "Websites can't be found", "You're online, but looking up website names fails, so pages won't open. Restart the router. If you use a private DNS or a VPN, turn it off and test again.", Cause.INTERNET)
             r.mbps == null -> Finding(Level.NOTE, "Connected, but the download test failed", "Your router and the internet answer, but nothing could be downloaded. Test again. If it keeps failing, restart the router.")
-            (r.rssi ?: 0) <= -70 -> Finding(Level.NOTE, "It works, but the signal here is weak", "Speed and calls may come and go. Measure this spot in Rooms to see how it compares.")
-            r.mbps < 25 -> Finding(Level.NOTE, "It works, but downloads are slow", "Run the test again next to the router. If it's still slow there, the internet connection is the limit.")
-            r.routerMs == null -> Finding(Level.GOOD, "Your internet connection looks fine", "Your router doesn't answer pings, so the WiFi part couldn't be tested on its own.")
-            else -> Finding(Level.GOOD, "WiFi and internet both look fine", "Quick answers from your router and from the internet.")
+            r.mbps >= FAST_MBPS && weak -> Finding(Level.NOTE, "Working now, but the signal is weak", "It's fast enough at the moment. With a signal this weak, it may come and go.", Cause.WIFI)
+            r.mbps >= FAST_MBPS -> Finding(Level.GOOD, "All good here", "Fast enough for video, calls and downloads.", Cause.NONE)
+            weak || shaky -> Finding(Level.WARN, "The WiFi is the slow part here", if (weak) "The signal in this spot is weak. Move closer to the router, or bring the router or an extender closer." else "The signal is fine but the link to the router is struggling. See Router channel below, or restart the router.", Cause.WIFI)
+            else -> Finding(Level.WARN, "The internet is the slow part, not your WiFi", "The signal here is good, but downloads are slow. Test next to the router too. If it's slow there as well, talk to your provider: moving the router won't help.", Cause.INTERNET)
         }
     }
 
@@ -116,7 +119,7 @@ object NetCheck {
         val info = wifi.connectionInfo
         return NetResult(median(gw), if (gw.isEmpty()) 1.0 else 1 - gw.size.coerceAtMost(TRIES) / TRIES.toDouble(),
             median(inet), failed / (inet.size + failed).toDouble(), mbps,
-            (info?.linkSpeed ?: 0).coerceAtLeast(0), names || mbps != null, info?.rssi?.takeIf { it > -127 })
+            names || mbps != null, info?.rssi?.takeIf { it > -127 })
     }
 
     /** Milliseconds until something at [ip] answers, even if only to refuse the connection. */

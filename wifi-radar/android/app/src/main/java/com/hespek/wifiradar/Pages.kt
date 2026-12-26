@@ -71,7 +71,7 @@ abstract class Page(protected val a: Activity, protected val box: LinearLayout) 
     /** Full width, at least 48dp tall, taller when the text is large. */
     protected fun LinearLayout.wide(b: View, top: Int = 12) = addView(b, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = px(top) })
 
-    protected fun LinearLayout.finding(f: Finding) {
+    protected fun LinearLayout.finding(f: Finding, big: Boolean = false) {
         val (mark, col) = when (f.level) { Level.GOOD -> "✓" to 0xFF5CF59A; Level.NOTE -> "i" to 0xFFA3C4B1; Level.WARN -> "!" to 0xFFFFCF5A }
         val row = LinearLayout(a).apply { setPadding(0, px(12), 0, 0) }
         row.addView(TextView(a).apply {
@@ -79,14 +79,14 @@ abstract class Page(protected val a: Activity, protected val box: LinearLayout) 
             contentDescription = when (f.level) { Level.GOOD -> "Good"; Level.NOTE -> "Note"; Level.WARN -> "Warning" }
         }, LinearLayout.LayoutParams(px(28), WRAP))
         val t = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
-        t.text(f.title, 16f, R.color.ink, bold = true)
+        t.text(f.title, if (big) 20f else 16f, R.color.ink, bold = true)
         t.text(f.detail, 14f, top = 2)
         row.addView(t, LinearLayout.LayoutParams(0, WRAP, 1f))
         addView(row)
     }
 }
 
-/** Walk map: your path coloured by signal, and where the router probably is. */
+/** Walk map: your path coloured by signal, and the strongest spot on it. */
 class WalkPage(a: Activity, box: LinearLayout, private val hasCompass: Boolean, private val sensors: (Boolean) -> Unit) : Page(a, box) {
     private val prefs = a.getSharedPreferences("walk", Activity.MODE_PRIVATE)
     var map = WalkMap.parse(prefs.getString("map", null)) ?: WalkMap(); private set
@@ -101,6 +101,10 @@ class WalkPage(a: Activity, box: LinearLayout, private val hasCompass: Boolean, 
     private val stats: TextView
     private val go: Button
     private val second: Button
+    private val send: Button
+    private val sendNote: TextView
+    private val log = StringBuilder()          // raw readings of the last walk, only ever shared by hand
+    private var skip = false
 
     init {
         val c = card()
@@ -115,6 +119,12 @@ class WalkPage(a: Activity, box: LinearLayout, private val hasCompass: Boolean, 
         row.addView(go, LinearLayout.LayoutParams(0, WRAP, 1f))
         c.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = px(12) })
         c.text("Works on one floor at a time. The path is drawn from your steps and the compass, so it's a sketch, not a floor plan.", 13f, R.color.dim3, top = 10)
+        send = button("Share walk recording") {
+            a.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,
+                "WiFi Radar walk: ${map.steps} steps counted. My real step count: ___\n$log"), "Share walk recording"))
+        }
+        c.wide(send)
+        sendNote = c.text("Helps improve step counting. It holds motion, compass and signal numbers: no network names, no location.", 13f, R.color.dim3, top = 6)
         show()
     }
 
@@ -127,7 +137,7 @@ class WalkPage(a: Activity, box: LinearLayout, private val hasCompass: Boolean, 
     fun start() {
         val o = own
         if (!hasCompass || problem != null || o == null) { show(); return }
-        map = WalkMap().apply { ssid = o.ssid }
+        map = WalkMap().apply { ssid = o.ssid }; log.clear()
         resume()
     }
 
@@ -157,7 +167,14 @@ class WalkPage(a: Activity, box: LinearLayout, private val hasCompass: Boolean, 
 
     internal fun label(name: String) { map.label(name); show() }
 
-    fun onAccel(x: Float, y: Float, z: Float, ms: Long) { if (walking && detector.add(x, y, z, ms)) onStep() }
+    fun onAccel(x: Float, y: Float, z: Float, ms: Long) {
+        if (!walking) return
+        skip = !skip
+        if (skip) note(((kotlin.math.sqrt(x * x + y * y + z * z)) * 100).roundToInt().toString())
+        if (detector.add(x, y, z, ms)) { note("s"); onStep() }
+    }
+
+    private fun note(v: String) { if (log.length < 60_000) log.append(v).append(',') }       // a few minutes; share sheets refuse much more
 
     internal fun onStep() {
         map.step(view.heading ?: return)
@@ -177,6 +194,7 @@ class WalkPage(a: Activity, box: LinearLayout, private val hasCompass: Boolean, 
         if (o?.rssi == lastRssi && now - lastAt < 3000) return
         lastRssi = o?.rssi; lastAt = now
         map.sample(o?.rssi, o?.bssid.orEmpty())
+        note("r${o?.rssi ?: 0}"); note("h${view.heading?.roundToInt()}")
         if (map.samples.size % 10 == 0) save()          // survive the app being closed mid-walk
         show()
     }
@@ -187,9 +205,9 @@ class WalkPage(a: Activity, box: LinearLayout, private val hasCompass: Boolean, 
     }
 
     private fun show() {
-        val (fix, words) = map.verdict()
+        val best = map.strongest()
         val o = own
-        view.map = map; view.fix = fix; view.walking = walking; view.invalidate()
+        view.map = map; view.walking = walking; view.invalidate()
         val ready = hasCompass && problem == null
         go.text = if (walking) "Finish" else if (paused) "Resume" else if (map.steps > 0) "New walk" else "Start walking"
         go.enable(walking || (ready && (paused || o != null)))
@@ -199,18 +217,20 @@ class WalkPage(a: Activity, box: LinearLayout, private val hasCompass: Boolean, 
         stats.text = "${map.ssid.ifEmpty { "Hidden network" }} · ${map.steps} steps, about ${map.metres.roundToInt()} m" +
             if (map.accessPoints > 1) " · used ${map.accessPoints} access points" else ""
         val rooms = map.roomSummary()
+        val share = !walking && !paused && log.isNotEmpty()
+        send.visibility = if (share) View.VISIBLE else View.GONE; sendNote.visibility = send.visibility
         msg.text = when {
             !hasCompass -> "This phone has no compass, so it can't draw a map."
             problem != null -> problem
             walking && o == null -> "No WiFi here. That's marked with a cross. Keep walking."
             walking && o != null && !sameNetwork(o) -> "Your phone joined ${o.label}. Switch back to ${map.ssid} to go on."
-            walking && fix == null -> words
-            walking -> "$words Tap I'm in… in each room to name it."
+            walking && map.steps < 10 -> "Walk slowly through your home. Hold the phone flat, pointing the way you walk."
+            walking -> "Tap I'm in… in each room to name it. Go everywhere you use WiFi, then tap Finish."
             paused -> "Paused, because you left the app. Go back to where the arrow is, then tap Resume."
             map.steps == 0 && o == null -> "Connect to your WiFi first. The map follows the network you're on."
-            map.steps == 0 -> "Walk through your home to see where the signal is strong, where it dies, and roughly where the router is."
-            else -> listOfNotNull(rooms, if (fix != null) words.replace(Regex(", roughly .*"), ".") else null).joinToString(" ")
-                .ifEmpty { "Walk finished. The router's spot isn't clear from this one: try a longer walk through more rooms." }
+            map.steps == 0 -> "Walk through your home to see where the signal is strong, and where it dies."
+            else -> listOfNotNull(rooms, if (best != null) "The ring marks the strongest spot, usually near the router or an extender." else null).joinToString(" ")
+                .ifEmpty { "Walk finished. It was too short to show much: try a longer one." }
         }
         view.contentDescription = "Map of your walk. " + listOfNotNull(rooms, msg.text).distinct().joinToString(" ")
     }
@@ -218,13 +238,19 @@ class WalkPage(a: Activity, box: LinearLayout, private val hasCompass: Boolean, 
 
 val ROOMS = listOf("Living room", "Kitchen", "Bedroom", "Second bedroom", "Office", "Bathroom", "Hallway", "Garden")
 
-/** Rooms: measure each room once, compare them, get advice. */
+/** Fix my WiFi: one tap tests the spot you're in (signal, router, internet, speed) and says what to do. Rooms are kept and compared. */
 class RoomsPage(a: Activity, box: LinearLayout, private val report: () -> String) : Page(a, box) {
     private val prefs = a.getSharedPreferences("rooms", Activity.MODE_PRIVATE)
     var rooms: List<Room> = Rooms.parse(prefs.getString("rooms", null)); private set
     private var own: Ap? = null
     private var home: String? = rooms.maxByOrNull { it.at }?.ssid      // the network being measured, also while out of its reach
     private var measuring: String? = null
+    private var testing = false
+    private var run = 0                 // answers from an abandoned test are ignored
+    private var net: NetResult? = null
+    /** Runs the connection test, or returns null without WiFi. Blocking. Tests replace both. */
+    internal var tester: ((String) -> Unit) -> NetResult? = { say -> NetCheck.wifiNetwork(a)?.let { NetCheck.run(a.applicationContext, it, say) } }
+    internal var background: (() -> Unit) -> Unit = { Thread(it).start() }
     private var ticks = 0
     private var band = ""
     private val got = ArrayList<Int?>()
@@ -233,13 +259,14 @@ class RoomsPage(a: Activity, box: LinearLayout, private val report: () -> String
     private val bar: ProgressBar
     private val msg: TextView
     private val listCard: LinearLayout
+    private val result: LinearLayout
 
     init {
         val c = card()
-        c.text("Rooms", 20f, R.color.ink, bold = true)
-        c.text("Stand where you use your WiFi, name the spot and measure. Do each room, then see which one needs help.", 14f, top = 4)
+        c.text("Fix my WiFi", 20f, R.color.ink, bold = true)
+        c.text("Go where it's bad and tap Test here. Then test the room with the router, and compare.", 14f, top = 4)
         name = EditText(a).apply {
-            hint = "Room name"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            hint = "Room name (optional)"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             imeOptions = EditorInfo.IME_ACTION_DONE
             setOnEditorActionListener { _, _, _ -> start(text.toString()); true }
             setBackgroundResource(R.drawable.input); setPadding(px(12), 0, px(12), 0); textSize = 16f
@@ -251,13 +278,16 @@ class RoomsPage(a: Activity, box: LinearLayout, private val report: () -> String
         for (n in ROOMS)
             chips.addView(button(n) { name.setText(n); name.setSelection(n.length) }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = px(8) })
         c.addView(HorizontalScrollView(a).apply { isHorizontalScrollBarEnabled = false; addView(chips) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = px(8) })
-        go = button("Measure here", primary = true) { start(name.text.toString()) }
+        go = button("Test here", primary = true) { start(name.text.toString()) }
         c.wide(go)
         bar = ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = SECONDS; progressTintList = ColorStateList.valueOf(a.getColor(R.color.phos)); visibility = View.GONE
         }
         c.addView(bar, LinearLayout.LayoutParams(MATCH, px(8)).apply { topMargin = px(12) })
         msg = c.text("", 16f, R.color.ink, top = 8).live().apply { visibility = View.GONE }
+        result = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        c.addView(result)
+        c.text("Takes about 15 seconds. Move the phone around a little meanwhile. Each test downloads up to 25 MB from Cloudflare over WiFi, never mobile data.", 13f, R.color.dim3, top = 12)
         listCard = card()
         showList()
     }
@@ -268,34 +298,60 @@ class RoomsPage(a: Activity, box: LinearLayout, private val report: () -> String
         if (measuring != null) return
         problem?.let { return say(it) }
         if (home == null) return say("Connect to your WiFi first.")
-        if (room.isBlank()) return say("Give this spot a name first.")
         (a.getSystemService(Activity.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(name.windowToken, 0)
         name.clearFocus()
-        measuring = room.trim(); ticks = 0; got.clear()
+        measuring = room.trim().ifEmpty { "Spot ${(1..99).first { n -> rooms.none { it.name == "Spot $n" } }}" }
+        ticks = 0; got.clear(); net = null; result.removeAllViews()
         bar.progress = 0; bar.visibility = View.VISIBLE; go.enable(false)
-        say(if (own == null) "You're not on WiFi here. Waiting to see if your phone can connect…" else "Measuring $measuring… stay where you are.")
+        say(if (own == null) "You're not on WiFi here. Waiting to see if your phone can connect…" else "Testing $measuring…")
         box.requestRectangleOnScreen(android.graphics.Rect(0, 0, 1, 1))
+        if (own == null) return
+        testing = true
+        val mine = ++run
+        background {
+            val r = runCatching { tester { s -> a.runOnUiThread { if (run == mine && measuring != null) this.say(s) } } }.getOrNull()
+            a.runOnUiThread { if (run == mine) { net = r; testing = false } }
+        }
     }
 
-    fun cancel() { measuring?.let { name.setText(it); finish("Stopped because you left the app. Tap Measure here to start $it again.") } }
+    fun cancel() { measuring?.let { name.setText(it); finish("Stopped because you left the app. Tap Test here to start $it again.") } }
 
-    private fun finish(words: String) { measuring = null; bar.visibility = View.GONE; go.enable(true); say(words) }
+    private fun finish(words: String) { measuring = null; testing = false; run++; bar.visibility = View.GONE; go.enable(true); say(words) }
 
     fun onTick() {
         val room = measuring ?: return
         problem?.let { return finish(it) }
         val o = own
-        if (o != null && o.ssid != home) return finish("Your phone joined ${o.label} instead. Switch back and measure again.")
+        if (o != null && o.ssid != home) return finish("Your phone joined ${o.label} instead. Switch back and test again.")
         ticks++; bar.progress = ticks
         if (ticks > SETTLE) got += o?.rssi        // the first seconds may still show the previous spot
         if (o != null) band = o.band
-        if (ticks < SECONDS) return
+        if (ticks < SECONDS || (testing && ticks < GIVE_UP)) return
         val live = got.filterNotNull()
         // off WiFi for most of the time means it doesn't work here, and that's a result worth keeping
         val avg = if (live.size * 2 < got.size) NO_SIGNAL else live.average()
-        rooms = Rooms.add(rooms, room, home!!, if (avg <= NO_SIGNAL) "" else band, avg, System.currentTimeMillis())
+        val dead = avg <= NO_SIGNAL
+        val r = net?.takeIf { !dead }
+        // judge by the whole 12 seconds, not the one moment the test ended
+        val found = r?.let { NetCheck.verdict(NetResult(it.routerMs, it.routerLoss, it.netMs, it.netLoss, it.mbps, it.names, avg.roundToInt())) }
+        rooms = Rooms.add(rooms, room, home!!, if (avg <= NO_SIGNAL) "" else band, avg, System.currentTimeMillis(), net?.mbps, found)
         save(); name.setText(""); box.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-        finish("$room: " + if (avg <= NO_SIGNAL) "no connection. Saved as a dead spot." else "${qualityWord(avg).lowercase()} signal, saved.")
+        finish("$room is saved below.")
+        result.finding(found ?: if (dead) Finding(Level.WARN, "No connection here", "This is a dead spot. Test the next rooms to see where the signal ends.")
+            else if (avg > -70) Finding(Level.NOTE, "The signal is good here", "The internet test couldn't run, so this is about the signal only.")
+            else Finding(Level.WARN, "The signal is weak here", "The internet test couldn't run, so this is about the signal only."), big = true)
+        if (r != null) for ((k, v) in lines(r) + ("Signal" to "${qualityWord(avg)}, ${dbm(avg.roundToInt())} dBm")) {
+            val row = LinearLayout(a).apply { setPadding(px(28), px(8), 0, 0) }
+            row.addView(TextView(a).apply { text = k; textSize = 14f; setTextColor(a.getColor(R.color.dim)) }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            row.addView(TextView(a).apply { text = v; textSize = 15f; setTextColor(a.getColor(R.color.ink)); setTypeface(null, Typeface.BOLD) })
+            result.addView(row)
+        }
+    }
+
+    private fun lines(r: NetResult): List<Pair<String, String>> {
+        fun ms(v: Double?, loss: Double) = if (v == null) "no answer" else "${v.roundToInt().coerceAtLeast(1)} ms" + if (loss > 0.05) ", ${(loss * 100).roundToInt()}% lost" else ""
+        return listOf("Download" to (r.mbps?.let { "about ${NetCheck.speedText(it)} Mbps" } ?: "couldn't measure"),
+            "Router delay" to ms(r.routerMs, r.routerLoss), "Internet delay" to ms(r.netMs, r.netLoss))
     }
 
     private fun save() { prefs.edit().putString("rooms", Rooms.toJson(rooms)).apply(); showList() }
@@ -322,10 +378,10 @@ class RoomsPage(a: Activity, box: LinearLayout, private val report: () -> String
             }, LinearLayout.LayoutParams(MATCH, px(8)).apply { topMargin = px(6); bottomMargin = px(6) })
             l.text(Rooms.goodFor(r), 14f)
             Rooms.change(r)?.let { l.text(it, 14f, R.color.ink) }
-            l.text(listOfNotNull(if (r.ssid != home) r.ssid.ifEmpty { "Hidden network" } else null, if (r.dead) null else "${dbm(r.avg.roundToInt())} dBm on ${r.band}",
+            l.text(listOfNotNull(if (r.ssid != home) r.ssid.ifEmpty { "Hidden network" } else null, if (r.dead) null else "${dbm(r.avg.roundToInt())} dBm on ${r.band}", r.mbps?.let { "${NetCheck.speedText(it)} Mbps" },
                 DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(r.at)) + if (Rooms.outdated(r, rooms)) " (older reading)" else "").joinToString(" · "), 13f, R.color.dim3, top = 2)
             val acts = LinearLayout(a)
-            if (r.ssid == home) acts.addView(button("Measure again") { start(r.name) }.apply { contentDescription = "Measure ${r.name} again" }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = px(8) })
+            if (r.ssid == home) acts.addView(button("Test again") { start(r.name) }.apply { contentDescription = "Test ${r.name} again" }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = px(8) })
             acts.addView(button("Remove") { ask("Remove ${r.name}?") { rooms = rooms.filterNot { it === r }; save() } }.apply { contentDescription = "Remove ${r.name}" })
             l.addView(acts, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = px(8) })
         }
@@ -338,10 +394,10 @@ class RoomsPage(a: Activity, box: LinearLayout, private val report: () -> String
         AlertDialog.Builder(a).setMessage(q).setPositiveButton("Remove") { _, _ -> yes() }.setNegativeButton("Keep", null).show()
     }
 
-    companion object { const val SECONDS = 12; const val SETTLE = 3 }
+    companion object { const val SECONDS = 12; const val SETTLE = 3; const val GIVE_UP = 40 }
 }
 
-/** Channels: who shares the air with you, and whether to move. */
+/** Router channel: one line of advice; the chart is there for whoever wants it. */
 class ChannelsPage(a: Activity, box: LinearLayout) : Page(a, box) {
     private var band: String? = null
     private var aps: Collection<Ap> = emptyList()
@@ -354,14 +410,18 @@ class ChannelsPage(a: Activity, box: LinearLayout) : Page(a, box) {
 
     init {
         val c = card()
-        c.text("Channels", 20f, R.color.ink, bold = true)
+        c.text("Router channel", 20f, R.color.ink, bold = true)
         advice = c.text("", 16f, R.color.ink, bold = true, top = 6)
         how = c.text("", 14f, top = 6)
-        c.text("For the best answer, stand next to your router.", 14f, top = 6)
-        c.addView(tabs, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = px(12) })
-        c.addView(view, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = px(8) })
-        c.text("Each hump is a network: taller is stronger, wider uses more of the band. Humps that overlap yours slow each other down.", 13f, R.color.dim3, top = 8)
-        loads = card()
+        val more = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        c.wide(button("Show details") { b -> val open = more.visibility != View.VISIBLE; more.visibility = if (open) View.VISIBLE else View.GONE; b.text = if (open) "Hide details" else "Show details" })
+        c.addView(more)
+        more.text("For the best answer, stand next to your router.", 14f, top = 12)
+        more.addView(tabs, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = px(12) })
+        more.addView(view, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = px(8) })
+        more.text("Each hump is a network: taller is stronger, wider uses more of the band. Humps that overlap yours slow each other down.", 13f, R.color.dim3, top = 8)
+        loads = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        more.addView(loads, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = px(16) })
         for (b in Channels.BANDS) tabs.addView(button(b) { band = b; draw() }.apply { tag = b },
             LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = px(if (b == Channels.BANDS.last()) 0 else 8) })
     }
@@ -402,60 +462,10 @@ class ChannelsPage(a: Activity, box: LinearLayout) : Page(a, box) {
     }
 }
 
-/** Check: is it the WiFi or the internet, and is this network protected? */
-class CheckPage(a: Activity, box: LinearLayout) : Page(a, box) {
-    var last: NetResult? = null; private set
-    private val go: Button
-    private val msg: TextView
-    private val result: LinearLayout
-    private val safety: LinearLayout
+/** Is this network protected? */
+class SafetyPage(a: Activity, box: LinearLayout) : Page(a, box) {
+    private val safety = card()
     private var shown = ""
-
-    init {
-        val c = card()
-        c.text("Is it the WiFi or the internet?", 20f, R.color.ink, bold = true)
-        c.text("Tests the link to your router, then the internet beyond it.", 14f, top = 4)
-        go = button("Test my connection", primary = true) { start() }
-        c.wide(go)
-        msg = c.text("", 14f, R.color.ink, top = 8).live().apply { visibility = View.GONE }
-        result = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
-        c.addView(result)
-        c.text("Takes about 15 seconds. It downloads up to 25 MB from Cloudflare over WiFi, never mobile data.", 13f, R.color.dim3, top = 12)
-        safety = card()
-    }
-
-    private fun start() {
-        val net = NetCheck.wifiNetwork(a)
-        msg.visibility = View.VISIBLE
-        if (net == null) { msg.text = problem ?: "You're not on WiFi. If your phone can't connect here, this spot is out of reach: measure it in Rooms."; return }
-        go.enable(false); result.removeAllViews(); msg.text = "Starting…"
-        val app = a.applicationContext
-        Thread {
-            val r = runCatching { NetCheck.run(app, net) { s -> a.runOnUiThread { msg.text = s } } }
-            a.runOnUiThread {
-                go.enable(true); go.text = "Test again"
-                r.onSuccess { msg.visibility = View.GONE; show(it) }.onFailure { msg.text = "The test stopped unexpectedly. Try again." }
-            }
-        }.start()
-    }
-
-    internal fun show(r: NetResult) {
-        last = r; result.removeAllViews()
-        result.finding(NetCheck.verdict(r))
-        for ((k, v) in lines(r)) {
-            val row = LinearLayout(a).apply { setPadding(px(28), px(8), 0, 0) }
-            row.addView(TextView(a).apply { text = k; textSize = 14f; setTextColor(a.getColor(R.color.dim)) }, LinearLayout.LayoutParams(0, WRAP, 1f))
-            row.addView(TextView(a).apply { text = v; textSize = 15f; setTextColor(a.getColor(R.color.ink)); setTypeface(null, Typeface.BOLD) })
-            result.addView(row)
-        }
-    }
-
-    fun lines(r: NetResult): List<Pair<String, String>> {
-        fun ms(v: Double?, loss: Double) = if (v == null) "no answer" else "${v.roundToInt().coerceAtLeast(1)} ms" + if (loss > 0.05) ", ${(loss * 100).roundToInt()}% lost" else ""
-        return listOfNotNull("Router delay" to ms(r.routerMs, r.routerLoss), "Internet delay" to ms(r.netMs, r.netLoss),
-            "Download" to (r.mbps?.let { "about ${NetCheck.speedText(it)} Mbps" } ?: "couldn't measure"),
-            r.rssi?.let { "Signal here" to "${qualityWord(it.toDouble())}, ${dbm(it)} dBm" })
-    }
 
     override fun render(aps: Collection<Ap>, own: Ap?) {
         val f = problem?.let { listOf(Finding(Level.NOTE, "Can't check yet", it)) } ?: Safety.check(aps, own)

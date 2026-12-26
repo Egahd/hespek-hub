@@ -2,7 +2,6 @@ package com.hespek.wifiradar
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
@@ -11,10 +10,9 @@ import android.view.View
 import kotlin.math.max
 import kotlin.math.min
 
-/** Top-down map of a walk, north up: your path, signal colours where you've been, and the router's likely spot. */
+/** Top-down map of a walk, north up: your path, signal colours where you've been, and the strongest spot. */
 class WalkView(ctx: Context, attrs: AttributeSet? = null) : View(ctx, attrs) {
     var map: WalkMap? = null
-    var fix: RouterFix? = null
     var heading: Float? = null
     var walking = false
 
@@ -32,7 +30,6 @@ class WalkView(ctx: Context, attrs: AttributeSet? = null) : View(ctx, attrs) {
         val m = map ?: WalkMap()
         var x0 = m.trail.minOf { it.x }; var x1 = m.trail.maxOf { it.x }
         var y0 = m.trail.minOf { it.y }; var y1 = m.trail.maxOf { it.y }
-        fix?.let { x0 = min(x0, it.x - it.radius); x1 = max(x1, it.x + it.radius); y0 = min(y0, it.y - it.radius); y1 = max(y1, it.y + it.radius) }
         val span = max(10.0, max(x1 - x0, y1 - y0) + 4)
         val k = width / span
         val mx = (x0 + x1) / 2; val my = (y0 + y1) / 2
@@ -42,7 +39,7 @@ class WalkView(ctx: Context, attrs: AttributeSet? = null) : View(ctx, attrs) {
 
         // grid
         val g = if (span <= 16) 1 else if (span <= 60) 5 else 10
-        line.color = 0x1478FFAA; line.strokeWidth = dp; line.pathEffect = null
+        line.color = 0x1478FFAA; line.strokeWidth = dp
         var i = Math.floor((mx - span / 2) / g).toInt()
         while (i * g <= mx + span / 2) { val p = sx((i * g).toDouble()); c.drawLine(p, HEAD, p, HEAD + width, line); i++ }
         i = Math.floor((my - span / 2) / g).toInt()
@@ -66,15 +63,10 @@ class WalkView(ctx: Context, attrs: AttributeSet? = null) : View(ctx, attrs) {
             c.drawCircle(sx(0.0), sy(0.0), 7 * dp, line)
             label(c, "Start", sx(0.0), sy(0.0) + 22 * dp)
         }
-        // router
-        fix?.let { f ->
-            val r = (f.radius * k).toFloat()
-            fill.color = 0x1FFFFFFF; c.drawCircle(sx(f.x), sy(f.y), r, fill)
-            line.color = 0xFFFFFFFF.toInt(); line.strokeWidth = 2 * dp
-            line.pathEffect = DashPathEffect(floatArrayOf(7 * dp, 6 * dp), 0f)
-            c.drawCircle(sx(f.x), sy(f.y), r, line)
-            line.pathEffect = null
-            label(c, "Router", sx(f.x), sy(f.y) + 4 * dp)
+        m.strongest()?.let { p ->
+            line.color = 0xFFFFFFFF.toInt(); line.strokeWidth = 2.5f * dp
+            c.drawCircle(sx(p.x), sy(p.y), 11 * dp, line)
+            label(c, "Strongest", sx(p.x), sy(p.y) + 27 * dp)
         }
         for (l in m.labels) label(c, l.name, sx(l.x), sy(l.y) - 12 * dp)
         // you

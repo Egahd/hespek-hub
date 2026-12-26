@@ -51,27 +51,19 @@ class FeaturesTest {
 
     private fun walk(legs: List<Pair<Float, Int>>, rx: Double, ry: Double, seed: Int) = WalkMap().apply {
         val rnd = Random(seed); var n = 0
-        for ((h, count) in legs) repeat(count) { step(h); if (n++ % 4 == 0) sample(level(here.x, here.y, rx, ry, rnd)) }
+        for ((h, count) in legs) repeat(count) { step(h); if (n++ % 2 == 0) sample(level(here.x, here.y, rx, ry, rnd)) }
     }
 
-    @Test fun loopFindsTheRouter() {
-        var shown = 0
-        for ((rx, ry) in listOf(6.0 to 3.0, -3.0 to 8.0, 2.0 to 2.0)) for (seed in 1..10) {
-            val m = walk(listOf(0f to 14, 90f to 14, 180f to 14, 270f to 14), rx, ry, seed)
-            val f = m.verdict().first ?: continue
-            shown++
-            val err = hypot(f.x - rx, f.y - ry)
-            assertTrue("router $rx,$ry seed $seed: off by $err, claimed ${f.radius}", err <= 2 * f.radius + 0.5)
+    @Test fun marksTheStrongestSpotNotOneLuckyReading() {
+        var near = 0
+        for (seed in 1..30) {
+            val m = walk(listOf(0f to 14, 90f to 14, 180f to 14, 270f to 14, 45f to 14), 6.0, 3.0, seed)
+            val p = m.strongest()!!
+            if (hypot(p.x - 6, p.y - 3) < 4) near++
         }
-        println("WALK shown $shown of 30")
-        assertTrue("shown $shown of 30", shown >= 20)
-    }
-
-    @Test fun straightLineAdmitsItCannotTell() {
-        for (seed in 1..10) {
-            val (fix, words) = walk(listOf(0f to 30), 7.0, 9.0, seed).verdict()
-            assertNull("seed $seed", fix); assertFalse(words, "haven't crossed" in words)
-        }
+        assertTrue("$near of 30", near >= 27)
+        assertNull(WalkMap().apply { repeat(5) { step(0f); sample(-50) } }.strongest())
+        assertNull(WalkMap().apply { repeat(20) { step(0f); sample(null) } }.strongest())
     }
 
     @Test fun countsStepsNotStandingStill() {
@@ -87,6 +79,7 @@ class FeaturesTest {
         }
         assertTrue(steps(2.5, 1.8) in 32..38)                  // 36 real steps
         assertTrue(steps(1.8, 1.4) in 25..30)                  // slow: 28
+        assertTrue("gentle ${steps(0.8, 1.8)}", steps(0.8, 1.8) in 32..38)      // phone held steady
         assertEquals(0, steps(0.0, 1.0))
     }
 
@@ -99,9 +92,20 @@ class FeaturesTest {
         assertEquals(2, r.size)
         assertEquals(-78.0, r.first { it.name == "kitchen" }.prev!!, 0.0)
         assertTrue(Rooms.advice(r)!!.contains("good enough everywhere"))
-        assertEquals("16 dB better than before", Rooms.change(r.first { it.name == "kitchen" }))
+        assertEquals("Signal stronger than before, by 16 dB", Rooms.change(r.first { it.name == "kitchen" }))
         assertEquals(r.map { it.name to it.avg }, Rooms.parse(Rooms.toJson(r)).map { it.name to it.avg })
         assertTrue(Rooms.parse("broken").isEmpty())
+    }
+
+    @Test fun slowInternetIsNotBlamedOnTheRooms() {
+        val slow = NetCheck.verdict(NetResult(4.0, 0.0, 20.0, 0.0, 6.0, true, -48))
+        var r = Rooms.add(emptyList(), "Lounge", "Home", "5 GHz", -48.0, 1, 6.0, slow)
+        r = Rooms.add(r, "Bedroom", "Home", "5 GHz", -78.0, 2, 3.0, null)
+        assertTrue(Rooms.advice(r)!!, Rooms.advice(r)!!.contains("internet connection is the slow part"))
+        assertEquals(Cause.INTERNET, Rooms.parse(Rooms.toJson(r)).first().cause)
+        // normal wobble isn't progress
+        r = Rooms.add(r, "Lounge", "Home", "5 GHz", -44.0, 3)
+        assertTrue(Rooms.change(r.first())!!.contains("about the same"))
     }
 
     @Test fun deadRoomIsTheWorstResultNotAnError() {
@@ -134,9 +138,11 @@ class FeaturesTest {
         val own = ap("Home", "a", 2437, -50, on = true)
         val busy = listOf(own, ap("N1", "b", 2437, -55), ap("N2", "c", 2437, -60), ap("N3", "d", 2412, -85))
         assertTrue(Channels.advice(busy, "2.4 GHz", own).contains("Channel 11 is quieter"))
-        assertTrue(Channels.advice(listOf(own), "2.4 GHz", own).contains("all yours"))
+        val quiet = ap("Z", "z", 5180, -80)
+        assertTrue(Channels.advice(listOf(own, quiet), "2.4 GHz", own).contains("all yours"))
+        assertEquals(Channels.BLIND, Channels.advice(listOf(own), "2.4 GHz", own))          // a failed scan is not a quiet street
         // your own mesh/extender with the same name isn't a rival
-        assertTrue(Channels.advice(listOf(own, ap("Home", "e", 2437, -50)), "2.4 GHz", own).contains("all yours"))
+        assertTrue(Channels.advice(listOf(own, quiet, ap("Home", "e", 2437, -50)), "2.4 GHz", own).contains("all yours"))
         // a 160 MHz router is never told to move to a channel it already covers
         val big = ap("Home", "g", 5180, -50, on = true).apply { setSpan(3, 5210, 5250) }
         val near = ap("N", "h", 5260, -45).apply { setSpan(2, 5290, 0) }
@@ -162,16 +168,16 @@ class FeaturesTest {
     }
 
     @Test fun connectionVerdicts() {
-        fun v(gw: Double?, gl: Double, net: Double?, nl: Double, mb: Double?, names: Boolean = true, rssi: Int = -50) =
-            NetCheck.verdict(NetResult(gw, gl, net, nl, mb, 0, names, rssi)).title
-        assertTrue(v(4.0, 0.0, 15.0, 0.0, null, names = false).contains("Websites can't be found"))
-        assertTrue(v(4.0, 0.0, 15.0, 0.0, null).contains("download test failed"))
-        assertTrue(v(4.0, 0.0, 15.0, 0.0, 90.0, rssi = -78).contains("signal here is weak"))
-        assertTrue(v(4.0, 0.0, null, 1.0, null).contains("internet is down"))
-        assertTrue(v(90.0, 0.0, 120.0, 0.0, 20.0).contains("Your WiFi is the slow part"))
-        assertTrue(v(4.0, 0.0, 300.0, 0.0, 20.0).contains("internet connection is the slow part"))
-        assertTrue(v(4.0, 0.0, 15.0, 0.0, 90.0).contains("both look fine"))
-        assertTrue(v(null, 1.0, 15.0, 0.0, 90.0).contains("looks fine"))
+        fun v(gw: Double?, gl: Double, net: Double?, mb: Double?, names: Boolean = true, rssi: Int = -50) =
+            NetCheck.verdict(NetResult(gw, gl, net, 0.0, mb, names, rssi))
+        assertTrue(v(4.0, 0.0, null, null).title.contains("internet is down"))
+        assertTrue(v(4.0, 0.0, 15.0, null, names = false).title.contains("Websites can't be found"))
+        assertTrue(v(4.0, 0.0, 15.0, null).title.contains("download test failed"))
+        assertEquals(Cause.NONE, v(90.0, 0.0, 120.0, 300.0).cause)            // slow ping, fast downloads: nothing is wrong
+        assertEquals(Cause.WIFI, v(90.0, 0.0, 120.0, 8.0).cause)
+        assertEquals(Cause.WIFI, v(4.0, 0.0, 15.0, 8.0, rssi = -78).cause)
+        assertEquals(Cause.INTERNET, v(4.0, 0.0, 15.0, 8.0).cause)
+        assertEquals(Cause.INTERNET, v(null, 1.0, 15.0, 8.0).cause)
         assertEquals(listOf(3.21, 12.0), NetCheck.parsePing("64 bytes from 10.0.0.1: icmp_seq=1 ttl=64 time=3.21 ms\n64 bytes: time=12.0 ms\nrtt min/avg/max/mdev = 1/2/3/4 ms"))
     }
 
@@ -208,7 +214,7 @@ class FeaturesTest {
         wait(2)
 
         // walk map: a loop around a home with the router at 6 m east, 3 m north
-        activity.showTab(1); face(0f); shot(activity, "tab-walk-start.png")
+        activity.showTab(2); face(0f); shot(activity, "tab-walk-start.png")
         activity.walk.start(); activity.walk.label("Living room")
         val rnd = Random(2)
         // once around the home, then through the middle of it
@@ -218,9 +224,7 @@ class FeaturesTest {
             shadowOf(info).setRssi(level(p.x, p.y, 6.0, 3.0, rnd)); wait(1)
         } }
         assertEquals(70, activity.walk.map.steps)
-        val m = activity.walk.map
-        assertNotNull("${m.verdict().second} samples=${m.samples.size} end=${m.here.x},${m.here.y} fix=${m.locate()?.let { "${it.x},${it.y} r${it.radius}" }}", m.verdict().first)
-        assertTrue(texts(page(R.id.pageWalk)).contains("The router is probably"))
+        assertNotNull(activity.walk.map.strongest())
         shot(activity, "tab-walk.png")
 
         // the bedroom: the phone hops to another access point of the same network, then loses it altogether
@@ -241,15 +245,18 @@ class FeaturesTest {
         shot(activity, "tab-walk-done.png")
         shadowOf(info).setBSSID("aa:bb:cc:00:00:02"); wait(2)
 
-        activity.showTab(2)
+        activity.showTab(1)
+        activity.rooms.background = { it() }
+        activity.rooms.tester = { NetResult(6.0, 0.0, 18.0, 0.0, 84.0) }
         for ((n, l) in listOf("Living room" to -48, "Kitchen" to -64, "Bedroom" to -77)) {
             shadowOf(info).setRssi(l); wait(2); activity.rooms.start(n); wait(14)
         }
         assertEquals(listOf("Living room", "Kitchen", "Bedroom"), activity.rooms.rooms.map { it.name })
         assertEquals(-77.0, activity.rooms.rooms.last().avg, 0.01)
         shadowOf(info).setRssi(-66); activity.rooms.start("Bedroom"); wait(14)
-        assertTrue(texts(page(R.id.pageRooms)).contains("11 dB better than before"))
+        assertTrue(texts(page(R.id.pageRooms)).contains("Signal stronger than before, by 11 dB"))
         shot(activity, "tab-rooms.png")
+        assertTrue(texts(page(R.id.pageRooms)).contains("All good here"))
         shadowOf(info).setBSSID(null); wait(2)
         activity.rooms.start("Garden"); wait(14)
         assertTrue(activity.rooms.rooms.last().dead)
@@ -258,13 +265,13 @@ class FeaturesTest {
         shadowOf(info).setBSSID("aa:bb:cc:00:00:02")
 
         scan(); shadowOf(info).setRssi(-52); wait(6)
-        activity.showTab(3); wait(1)
-        assertTrue(texts(page(R.id.pageChannels)), texts(page(R.id.pageChannels)).contains("Channel 11 is quieter"))
-        shot(activity, "tab-channels.png")
-        activity.showTab(4); wait(1)
-        activity.checks.show(NetResult(6.0, 0.0, 18.0, 0.0, 84.0, 390, true, -52))
-        assertTrue(texts(page(R.id.pageCheck)).contains("WPS is on"))
-        shot(activity, "tab-check.png")
+        activity.rooms.start(""); wait(14)                       // one tap, no name needed
+        assertTrue(activity.rooms.rooms.any { it.name == "Spot 1" })
+        val fix = texts(page(R.id.pageRooms))
+        assertTrue(fix, fix.contains("Channel 11 is quieter"))
+        assertTrue(fix.contains("WPS is on"))
+        shot(activity, "tab-fix-top.png")
+        whole(activity, "tab-fix-all.png")
         @Suppress("DEPRECATION") activity.onBackPressed()
         assertEquals(View.VISIBLE, page(R.id.pageRadar).visibility)
         shot(activity, "tab-radar.png")
@@ -279,7 +286,7 @@ class FeaturesTest {
         assertTrue(dialog === org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog())
         val a = c.get()
         assertEquals(View.VISIBLE, a.findViewById<View>(R.id.banner).visibility)
-        a.showTab(2); a.rooms.start("Kitchen")
+        a.showTab(1); a.rooms.start("Kitchen")
         assertTrue(texts(a.findViewById(R.id.pageRooms)).contains("Allow Location first"))
         assertTrue(a.rooms.rooms.isEmpty())
     }
@@ -289,7 +296,7 @@ class FeaturesTest {
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.NEARBY_WIFI_DEVICES)
         shadowOf(app.getSystemService(Context.LOCATION_SERVICE) as LocationManager).setLocationEnabled(true)
         val a = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-        a.showTab(2); shot(a, "large-rooms.png")
+        a.showTab(1); shot(a, "large-rooms.png")
         fun small(v: View): List<String> = when {
             !v.isShown -> emptyList()
             v is ViewGroup -> (0 until v.childCount).flatMap { small(v.getChildAt(it)) }
@@ -297,6 +304,13 @@ class FeaturesTest {
             else -> emptyList()
         }
         assertEquals(emptyList<String>(), small(a.findViewById(R.id.pageRooms)))
+    }
+
+    private fun whole(activity: MainActivity, name: String) {
+        val v = activity.findViewById<View>(R.id.root)
+        val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+        Canvas(bmp).apply { drawColor(0xFF050F0A.toInt()); v.draw(this) }
+        File(System.getProperty("screenshotDir") ?: "build", name).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     private fun shot(activity: MainActivity, name: String) {

@@ -81,13 +81,13 @@ class AppTest {
         rows
             .first { v -> (v as LinearLayout).let { ((it.getChildAt(1) as LinearLayout).getChildAt(0) as TextView).text.contains("HomeNet") && !((it.getChildAt(1) as LinearLayout).getChildAt(0) as TextView).text.contains("5G") } }
             .performClick()
-        repeat(5) {
-            shadowOf(info).setRssi(-50 + it * 2)     // walking closer
+        repeat(18) {
+            shadowOf(info).setRssi(-62 + it)         // walking closer
             ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
         }
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.track).visibility)
         assertEquals("HomeNet", activity.findViewById<TextView>(R.id.tName).text.toString())
-        assertTrue(activity.findViewById<TextView>(R.id.tTrend).text.contains("stronger"))
+        assertTrue(activity.findViewById<TextView>(R.id.tTrend).text.contains("rising"))
 
         shot(activity, "android-screenshot.png")
     }
@@ -115,8 +115,14 @@ class AppTest {
             }
             val r = s.result()!!
             assertTrue("target $target got ${r.bearing}", kotlin.math.abs(angleDiff(r.bearing, target)) <= 15f)
-            assertEquals("HIGH", r.confidence)
+            assertTrue(r.clear)
         }
+        // no direction in the signal at all: must nearly always admit it
+        val claimed = (1..400).count { DirectionSweep().run {
+            for (i in 0 until 8) add(i * 45f, (-60 + Random(it * 10 + i).let { r -> List(6) { r.nextDouble(-4.0, 4.0) }.sum() * 0.7 }).roundToInt())
+            result()!!.clear
+        } }
+        assertTrue("claimed a direction from noise $claimed of 400 times", claimed < 40)
         assertEquals("▲ Straight ahead", turnText(10f, 355f))
         assertEquals("↻ Turn right 40°", turnText(60f, 20f))
         assertEquals("↺ Turn left 90°", turnText(270f, 0f))
@@ -188,6 +194,16 @@ class AppTest {
         assertTrue("turn $deg", deg in 25..55)
         assertTrue(activity.findViewById<TextView>(R.id.tDir).text.contains("Turn right"))
         shot(activity, "android-direction.png")
+    }
+
+    @Test
+    fun trendIgnoresJitter() {
+        assertEquals(null, trend(listOf(-50, -51), 9))
+        assertEquals(1, trend(List(9) { -60 } + List(9) { -52 }, 9))
+        assertEquals(-1, trend(List(9) { -52 } + List(9) { -60 }, 9))
+        val r = Random(5)                            // standing still, each reading repeated for 3 s
+        val wrong = (1..500).count { trend(List(6) { r.nextInt(-63, -56) }.flatMap { v -> List(3) { v } }, 9) != 0 }
+        assertTrue("$wrong of 500", wrong < 25)
     }
 
     @Test

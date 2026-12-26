@@ -1,6 +1,6 @@
 # WiFi Radar for Android
 
-A native Android app that shows nearby WiFi networks on a live radar, with a **Track** mode (big live signal reading, warmer/colder hint, signal graph and Geiger-counter beeps) for walking toward a router.
+A native Android app that shows nearby WiFi networks on a live radar, with a **Track** mode (big live signal reading, rising/falling hint, signal graph and Geiger-counter beeps) for walking toward a router.
 
 ## Install on your phone
 
@@ -14,10 +14,8 @@ Works on Android 8.0 and newer.
 ## The tabs
 
 - **Radar:** the networks around you, tracking and the direction finder.
-- **Walk:** draws your path from your steps and the compass, coloured by signal, and circles where the router probably is. Tap **I'm in…** to name rooms. Spots without WiFi are marked with a cross. It's a sketch for one floor, not a floor plan. The walk is saved, and pauses if you leave the app.
-- **Rooms:** measure each room for 12 seconds and compare them. Dead spots are saved too. Measure again after moving the router to see if it helped.
-- **Channels:** who shares your router's channel, and whether a quieter one is worth switching to.
-- **Check:** "is it the WiFi or the internet?" Tests your router and 1.1.1.1 and downloads up to 25 MB from speed.cloudflare.com over WiFi, only when you tap the button. Also says how your network is protected.
+- **Fix my WiFi:** tap **Test here** where it's bad. In about 15 seconds it measures the signal, asks your router and 1.1.1.1, downloads up to 25 MB from speed.cloudflare.com over WiFi, and says whether the WiFi or the internet is the slow part. Rooms are saved and compared, dead spots included. Channel advice and network protection are below.
+- **Walk map:** draws your path from your steps and the compass, coloured by signal, with a ring on the strongest spot. Tap **I'm in…** to name rooms. Spots without WiFi are marked with a cross. It's a sketch for one floor, not a floor plan. The walk is saved, and pauses if you leave the app. **Share walk recording** exports the raw motion, compass and signal numbers (no names, no location) so step counting can be tested against a real walk.
 
 ## Tips
 
@@ -26,7 +24,7 @@ Works on Android 8.0 and newer.
   1. Settings › About phone › tap **Build number** 7 times (this unlocks Developer options).
   2. Settings › System › **Developer options** › turn **Wi-Fi scan throttling** OFF.
 - Distance is estimated from signal strength. Walls and people make it rough.
-- **Find direction.** Tap a network, then *Find direction*. Hold the phone flat in front of your chest and turn slowly in a full circle (about 30 s). Your body blocks WiFi, so the signal peaks when you face the router. The app builds a "signal flower", then shows an arrow ("↻ Turn right 40°") and places that network at its real direction on the radar, which now turns with your compass. Works best on the network you're connected to (live readings) or with scan throttling off. Sweep again after you move a few metres.
+- **Find direction.** Tap a network, then *Find direction*. Hold the phone flat in front of your chest and turn slowly in a full circle (about 30 s). Your body blocks WiFi, so the signal peaks when you face the router. The app builds a "signal flower", then shows an arrow ("↻ Turn right 40°") and places that network at its real direction on the radar, which now turns with your compass. Works best on the network you're connected to (live readings) or with scan throttling off. If the signal is too even to tell, it says so instead of guessing. Sweep again after you move a few metres.
 - Networks you haven't swept are shown at placeholder positions; only swept ones (with a beam line) are at their real direction.
 
 ## Updates (over the air)

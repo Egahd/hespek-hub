@@ -36,11 +36,15 @@ object Channels {
         }
     }
 
+    const val BLIND = "No other networks are visible right now, so the channel can't be judged."
+
     /** How to act on [advice], or null when there's nothing to change. */
     fun howTo(advice: String): String? = if ("quieter" !in advice && "better choice" !in advice) null else
         "Easiest: restart your router. If its channel is set to Auto, it picks a quiet one. Or open the router's app or settings page, find WiFi channel, and choose the number above."
 
     fun advice(aps: Collection<Ap>, band: String, own: Ap?): String {
+        // a failed or blocked scan looks exactly like a quiet neighbourhood
+        if (own != null && aps.none { it !== own && (own.ssid.isEmpty() || it.ssid != own.ssid) }) return BLIND
         val all = loads(aps, band, own)
         if (all.isEmpty()) return "6 GHz is rarely crowded, so any channel is fine."
         // 52-144 are shared with radar (weather, airports): routers may have to leave them, so don't recommend them

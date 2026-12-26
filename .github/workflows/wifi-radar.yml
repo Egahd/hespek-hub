@@ -5,6 +5,7 @@ name: Build WiFi Radar (Android)
 # release. The app checks that release's version.json for over-the-air updates.
 on:
   push:
+    branches: [main, ccr-a90eb67b-hgowvz]
     paths:
       - "wifi-radar/android/**"
       - ".github/workflows/wifi-radar.yml"

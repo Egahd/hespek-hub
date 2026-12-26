@@ -4,7 +4,6 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
-import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -14,7 +13,7 @@ import kotlin.math.sin
  * Hold the phone in front of you and turn a full circle. Your body (mostly water)
  * absorbs WiFi, so the signal is strongest when you FACE the router and weakest
  * when it's behind you. We bucket (compass heading, signal) samples into sectors
- * and take a power-weighted circular mean of the strongest ones.
+ * and look for that one-sided pattern.
  */
 class DirectionSweep(val bins: Int = 8) {
     private val sum = DoubleArray(bins)
@@ -38,29 +37,47 @@ class DirectionSweep(val bins: Int = 8) {
     val covered: Int get() = count.count { it > 0 }
     fun isCovered(i: Int) = count[i] > 0
 
-    class Result(val bearing: Float, val spreadDb: Double, val confidence: String)
+    /** [bearing] only means something when [clear]. */
+    class Result(val bearing: Float, val clear: Boolean)
 
+    /**
+     * Fits "strongest one way, weakest the opposite way" to the readings, then asks whether that
+     * explains them better than chance would (F-test, 5%). The plain difference between strongest
+     * and weakest can't tell: eight noisy readings nearly always differ by 8 dB.
+     */
     fun result(): Result? {
-        if (covered < bins / 2) return null
-        val means = (0 until bins).mapNotNull { i -> mean(i)?.let { i to it } }
-        val max = means.maxOf { it.second }
-        val min = means.minOf { it.second }
-        var x = 0.0; var y = 0.0
-        for ((i, m) in means) {
-            if (m < max - 6) continue                       // only the strong lobe
-            val w = 10.0.pow((m - max) / 10)                // linear power weight
-            val a = Math.toRadians((i * width).toDouble())
-            x += w * cos(a); y += w * sin(a)
+        if (covered < bins - 1) return null
+        val pts = (0 until bins).mapNotNull { i -> mean(i)?.let { Math.toRadians((i * width).toDouble()) to it } }
+        val n = pts.size
+        val avg = pts.sumOf { it.second } / n
+        val c = pts.sumOf { (it.second - avg) * cos(it.first) } * 2 / n
+        val s = pts.sumOf { (it.second - avg) * sin(it.first) } * 2 / n
+        var explained = 0.0; var left = 0.0
+        for ((t, v) in pts) {
+            val f = c * cos(t) + s * sin(t)
+            explained += f * f; left += (v - avg - f) * (v - avg - f)
         }
-        val bearing = ((Math.toDegrees(atan2(y, x)).toFloat() % 360f) + 360f) % 360f
-        val spread = max - min
-        val conf = when {
-            spread >= 8 && covered >= bins - 2 -> "HIGH"
-            spread >= 4 -> "MEDIUM"
-            else -> "LOW"
-        }
-        return Result(bearing, spread, conf)
+        val f = (explained / 2) / (left / (n - 3) + 0.1)          // 0.1: readings are whole dB
+        return Result(((Math.toDegrees(atan2(s, c)).toFloat() % 360f) + 360f) % 360f, f > 5.8)
     }
+}
+
+/**
+ * Is the signal really rising (1) or falling (-1)? Android repeats each reading for ~3 s and it jitters
+ * by a few dB on its own, so compare the last [window] readings with the ones before. Null: too early to say.
+ */
+fun trend(history: List<Int>, window: Int): Int? {
+    if (history.size < 2 * window) return null
+    val d = history.takeLast(window).average() - history.dropLast(window).takeLast(window).average()
+    return if (d >= 5) 1 else if (d <= -5) -1 else 0
+}
+
+/** Walls make metres from signal strength wrong by half or double, so say it in words. */
+fun roughDistance(m: Double): String = when {
+    m < 3 -> "very close"
+    m < 8 -> "nearby"
+    m < 20 -> "a few rooms away"
+    else -> "far away"
 }
 
 fun compassName(deg: Float): String {
