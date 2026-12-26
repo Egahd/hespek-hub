@@ -25,7 +25,7 @@ jobs:
   # The Mac scanner can only run on a Mac. The machine may have no WiFi, so this checks
   # that the script runs and answers, not that it finds networks.
   mac:
-    runs-on: macos-latest
+    runs-on: macos-15-intel      # the Apple-chip machines were out of capacity
     timeout-minutes: 10
     defaults:
       run:
