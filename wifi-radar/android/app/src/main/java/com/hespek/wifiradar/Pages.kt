@@ -105,6 +105,13 @@ class WalkPage(a: Activity, box: LinearLayout, private val hasCompass: Boolean, 
     private val sendNote: TextView
     private val log = StringBuilder()          // raw readings of the last walk, only ever shared by hand
     private var skip = false
+    private var compass: Float? = null
+    private var turn: Float? = null            // from the gyroscope: precise, but relative
+    private var facing = WalkHeading()
+    /** Counting steps over a known distance, to learn this person's step length; null when not. */
+    internal var counting: Int? = null; private set
+    private val measure: Button
+    private val stride get() = prefs.getFloat("stride", WalkMap.STRIDE.toFloat()).toDouble()
 
     init {
         val c = card()
@@ -112,16 +119,22 @@ class WalkPage(a: Activity, box: LinearLayout, private val hasCompass: Boolean, 
         msg = c.text("", 16f, R.color.ink, bold = true, top = 6).live()
         c.addView(view, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = px(12) })
         stats = c.text("", 14f, top = 6)
-        go = button("Start walking", primary = true) { if (walking) stop() else if (paused) resume() else askThenStart() }
-        second = button("I'm in…") { if (walking) pickRoom() else askThenStart() }
+        go = button("Start walking", primary = true) { if (counting != null) askDistance() else if (walking) askThenStop() else if (paused) resume() else askThenStart() }
+        second = button("I'm in…") { if (counting != null) endCount() else if (walking) pickRoom() else askThenStart() }
         val row = LinearLayout(a)
         row.addView(second, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = px(8) })
         row.addView(go, LinearLayout.LayoutParams(0, WRAP, 1f))
         c.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = px(12) })
-        c.text("Works on one floor at a time. The path is drawn from your steps and the compass, so it's a sketch, not a floor plan.", 13f, R.color.dim3, top = 10)
+        c.text("Works on one floor at a time. The path is drawn from your steps and turns, so it's a sketch, not a floor plan.", 13f, R.color.dim3, top = 10)
+        measure = button("Measure my step length") {
+            AlertDialog.Builder(a).setTitle("Measure your step length")
+                .setMessage("Pick a stretch you know the length of. 10 m or more is best: a 5 m hallway there and back counts as 10. Tap Start, walk it at your normal pace, then tap Done.")
+                .setPositiveButton("Start") { _, _ -> startCount() }.setNegativeButton("Cancel", null).show()
+        }
+        c.wide(measure)
         send = button("Share walk recording") {
             a.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,
-                "WiFi Radar walk: ${map.steps} steps counted. My real step count: ___\n$log"), "Share walk recording"))
+                "WiFi Radar walk: ${map.steps} steps counted. My real step count: ___\nStep length ${"%.2f".format(java.util.Locale.ROOT, map.stride)} m\n$log"), "Share walk recording"))
         }
         c.wide(send)
         sendNote = c.text("Helps improve step counting. It holds motion, compass and signal numbers: no network names, no location.", 13f, R.color.dim3, top = 6)
@@ -137,20 +150,61 @@ class WalkPage(a: Activity, box: LinearLayout, private val hasCompass: Boolean, 
     fun start() {
         val o = own
         if (!hasCompass || problem != null || o == null) { show(); return }
-        map = WalkMap().apply { ssid = o.ssid }; log.clear()
+        map = WalkMap().apply { ssid = o.ssid; stride = this@WalkPage.stride }; log.clear()
         resume()
     }
 
     private fun resume() {
         if (problem != null) { show(); return }
-        detector = StepDetector(); lastRssi = null; lastAt = 0
+        detector = StepDetector(); facing = WalkHeading(); turn = null; lastRssi = null; lastAt = 0
         walking = true; paused = false; sensors(true); show()
     }
 
     fun stop() = halt(false)
 
     /** Steps can't be counted while the app is in the background. */
-    fun pause() = halt(true)
+    fun pause() { endCount(); halt(true) }
+
+    private fun askThenStop() {
+        if (map.steps < 20) return stop()
+        AlertDialog.Builder(a).setTitle("Are you back where you started?")
+            .setMessage("If you're on the same spot, the map can correct itself.")
+            .setPositiveButton("Yes, same spot") { _, _ -> backAtStart(); stop() }
+            .setNegativeButton("No") { _, _ -> stop() }.setNeutralButton("Keep walking", null).show()
+    }
+
+    internal fun startCount() {
+        if (walking || !hasCompass) return
+        detector = StepDetector(); counting = 0; sensors(true); show()
+    }
+
+    private fun endCount() {
+        if (counting == null) return
+        counting = null; sensors(false); show()
+    }
+
+    private fun askDistance() {
+        val n = counting ?: return
+        endCount()
+        if (n < 8) { AlertDialog.Builder(a).setMessage("Only $n steps were counted. Try a longer stretch.").setPositiveButton("OK", null).show(); return }
+        val field = EditText(a).apply { inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL; hint = "Metres, for example 10" }
+        AlertDialog.Builder(a).setTitle("$n steps. How far did you walk?").setView(field)
+            .setPositiveButton("Save") { _, _ -> learnStride(field.text.toString().replace(',', '.').toDoubleOrNull() ?: 0.0, n) }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    /** Also covers steps the counter misses or adds: it's metres per counted step. */
+    internal fun learnStride(metres: Double, steps: Int): Boolean {
+        val s = metres / steps
+        val ok = s in 0.3..1.1
+        if (ok) {
+            prefs.edit().putFloat("stride", s.toFloat()).apply()
+            map.stride = s; save(); show()
+        }
+        AlertDialog.Builder(a).setMessage(if (ok) "Saved: about ${(s * 100).roundToInt()} cm per step. Your current map was resized to match."
+            else "$metres m in $steps steps doesn't look right, so nothing was changed. Check the distance and try again.").setPositiveButton("OK", null).show()
+        return ok
+    }
 
     private fun halt(byLeaving: Boolean) {
         if (!walking) return
@@ -159,15 +213,26 @@ class WalkPage(a: Activity, box: LinearLayout, private val hasCompass: Boolean, 
 
     private fun save() = prefs.edit().putString("map", map.toJson()).putBoolean("paused", paused).apply()
 
+    /** What the picker offers: words to show, and what they do. Returning to a place is what straightens the map. */
+    internal fun choices(): List<Pair<String, () -> Unit>> {
+        val known = map.places().map { it.name }
+        val start = if (map.steps >= 10) listOf("Back at the start" to { backAtStart() }) else emptyList()
+        return start + known.map { "Back in $it" to { map.back(it); marked() } } +
+            ROOMS.map { (if (it in known) "Another ${it.lowercase()}" else it) to { label(it) } }
+    }
+
     private fun pickRoom() {
-        val names = ROOMS.toTypedArray()
-        AlertDialog.Builder(a).setTitle("Which room are you in?").setItems(names) { _, i -> label(names[i]) }
+        val c = choices()
+        AlertDialog.Builder(a).setTitle("Where are you?").setItems(c.map { it.first }.toTypedArray()) { _, i -> c[i].second() }
             .setNegativeButton("Cancel", null).show()
     }
 
     internal fun label(name: String) { map.label(name); show() }
+    internal fun backAtStart() { map.backAtStart(); marked() }
+    private fun marked() { note("b${map.steps}"); save(); show() }
 
     fun onAccel(x: Float, y: Float, z: Float, ms: Long) {
+        if (counting != null) { if (detector.add(x, y, z, ms)) { counting = counting!! + 1; show() }; return }
         if (!walking) return
         skip = !skip
         if (skip) note(((kotlin.math.sqrt(x * x + y * y + z * z)) * 100).roundToInt().toString())
@@ -177,11 +242,13 @@ class WalkPage(a: Activity, box: LinearLayout, private val hasCompass: Boolean, 
     private fun note(v: String) { if (log.length < 60_000) log.append(v).append(',') }       // a few minutes; share sheets refuse much more
 
     internal fun onStep() {
-        map.step(view.heading ?: return)
+        map.step(facing.step(compass ?: return, turn))
         show()
     }
 
-    fun onHeading(h: Float) { view.heading = h; if (walking) view.invalidate() }
+    fun onHeading(h: Float) { compass = h; turned() }
+    fun onTurn(h: Float) { turn = h; turned() }
+    private fun turned() { view.heading = (if (walking) facing.now(turn) else null) ?: compass; if (walking) view.invalidate() }
 
     /** On the network being mapped? Mesh units and a router's other band share its name but not its address. */
     private fun sameNetwork(o: Ap) = if (map.ssid.isEmpty()) map.samples.none { it.bssid != o.bssid && it.rssi != null } else o.ssid == map.ssid || o.ssid.isEmpty()
@@ -194,7 +261,7 @@ class WalkPage(a: Activity, box: LinearLayout, private val hasCompass: Boolean, 
         if (o?.rssi == lastRssi && now - lastAt < 3000) return
         lastRssi = o?.rssi; lastAt = now
         map.sample(o?.rssi, o?.bssid.orEmpty())
-        note("r${o?.rssi ?: 0}"); note("h${view.heading?.roundToInt()}")
+        note("r${o?.rssi ?: 0}"); note("h${compass?.roundToInt()}"); turn?.let { note("g${it.roundToInt()}") }
         if (map.samples.size % 10 == 0) save()          // survive the app being closed mid-walk
         show()
     }
@@ -209,22 +276,26 @@ class WalkPage(a: Activity, box: LinearLayout, private val hasCompass: Boolean, 
         val o = own
         view.map = map; view.walking = walking; view.invalidate()
         val ready = hasCompass && problem == null
-        go.text = if (walking) "Finish" else if (paused) "Resume" else if (map.steps > 0) "New walk" else "Start walking"
-        go.enable(walking || (ready && (paused || o != null)))
-        second.text = if (walking) "I'm in…" else "New walk"
-        second.visibility = if (walking || paused) View.VISIBLE else View.GONE
+        go.text = if (counting != null) "Done" else if (walking) "Finish" else if (paused) "Resume" else if (map.steps > 0) "New walk" else "Start walking"
+        go.enable(counting != null || walking || (ready && (paused || o != null)))
+        second.text = if (counting != null) "Cancel" else if (walking) "I'm in…" else "New walk"
+        second.visibility = if (counting != null || walking || paused) View.VISIBLE else View.GONE
+        measure.visibility = if (!hasCompass || walking || paused || counting != null) View.GONE else View.VISIBLE
         stats.visibility = if (map.steps > 0) View.VISIBLE else View.GONE
         stats.text = "${map.ssid.ifEmpty { "Hidden network" }} · ${map.steps} steps, about ${map.metres.roundToInt()} m" +
-            if (map.accessPoints > 1) " · used ${map.accessPoints} access points" else ""
+            (if (map.accessPoints > 1) " · used ${map.accessPoints} access points" else "") +
+            (if (map.returns > 0) " · straightened" else "")
         val rooms = map.summary()
-        val share = !walking && !paused && log.isNotEmpty()
+        val share = !walking && !paused && counting == null && log.isNotEmpty()
         send.visibility = if (share) View.VISIBLE else View.GONE; sendNote.visibility = send.visibility
         msg.text = when {
             !hasCompass -> "This phone has no compass, so it can't draw a map."
+            counting != null -> "Walk at your normal pace, holding the phone as you would for a map. $counting steps so far."
             problem != null -> problem
             walking && o == null -> "No WiFi here. That's marked with a cross. Keep walking."
             walking && o != null && !sameNetwork(o) -> "Your phone joined ${o.label}. Switch back to ${map.ssid} to go on."
             walking && map.steps < 10 -> "Walk slowly through your home. Hold the phone flat, pointing the way you walk."
+            walking && map.labels.isNotEmpty() && map.returns == 0 -> "Each time you pass a room again, tap I'm in… and choose Back in. That straightens the map."
             walking -> "Tap I'm in… in each room to name it. Go everywhere you use WiFi, then tap Finish."
             paused -> "Paused, because you left the app. Go back to where the arrow is, then tap Resume."
             map.steps == 0 && o == null -> "Connect to your WiFi first. The map follows the network you're on."

@@ -184,7 +184,8 @@ class MainActivity : Activity(), SensorEventListener {
     private fun setupTabs() {
         walk = WalkPage(this, pages[2], rotationSensor != null && sensors?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null) { on ->
             val acc = sensors?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-            if (on) sensors?.registerListener(this, acc, SensorManager.SENSOR_DELAY_GAME) else sensors?.unregisterListener(this, acc)
+            val gyro = sensors?.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)      // turns without the compass; not every phone has it
+            for (s in listOfNotNull(acc, gyro)) if (on) sensors?.registerListener(this, s, SensorManager.SENSOR_DELAY_GAME) else sensors?.unregisterListener(this, s)
         }
         rooms = RoomsPage(this, pages[1], ::report)
         channels = ChannelsPage(this, pages[1])
@@ -609,12 +610,27 @@ class MainActivity : Activity(), SensorEventListener {
 
     override fun onSensorChanged(e: SensorEvent) {
         if (e.sensor.type == Sensor.TYPE_ACCELEROMETER) return walk.onAccel(e.values[0], e.values[1], e.values[2], e.timestamp / 1_000_000)
+        if (e.sensor.type == Sensor.TYPE_GAME_ROTATION_VECTOR) {
+            SensorManager.getRotationMatrixFromVector(turnM, e.values)
+            headingFromRotation(turnM)?.let { onTurn(it) }
+            return
+        }
         if (e.sensor.type != Sensor.TYPE_ROTATION_VECTOR) return
         SensorManager.getRotationMatrixFromVector(rotM, e.values)
         headingFromRotation(rotM)?.let { onHeading(it) }
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+
+    private val turnM = FloatArray(9)
+    private var tx = 0.0; private var ty = 0.0
+
+    /** Smoothed exactly like the compass, so the two lag equally in a turn. */
+    private fun onTurn(deg: Float) {
+        val r = Math.toRadians(deg.toDouble())
+        tx = 0.7 * tx + 0.3 * cos(r); ty = 0.7 * ty + 0.3 * sin(r)
+        walk.onTurn(((Math.toDegrees(atan2(ty, tx)).toFloat() % 360f) + 360f) % 360f)
+    }
 
     /** New compass reading (degrees, 0 = north). Smoothed on the unit circle. */
     internal fun onHeading(deg: Float) {

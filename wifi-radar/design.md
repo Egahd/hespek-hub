@@ -50,3 +50,4 @@ Plain, second person, short. Numbers carry units. Say what to do next.
 - Replacing or deleting something the person made asks first. Interrupted work is saved and can be resumed.
 - The headline and the map are computed from the same spots, so they can never disagree. Same-named rooms far apart are different rooms.
 - Signal wobbles by a few dB on its own. Under 5 dB is "steady" while tracking, under 6 dB is "about the same" between tests.
+- Ask instead of guessing when only the person knows: "Back in Bedroom" or "Another bedroom", "Are you back where you started?"

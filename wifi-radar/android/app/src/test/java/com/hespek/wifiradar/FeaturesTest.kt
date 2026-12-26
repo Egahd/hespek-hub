@@ -33,6 +33,7 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.math.PI
 import kotlin.math.hypot
+import kotlin.math.cos
 import kotlin.math.log10
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -129,7 +130,7 @@ class FeaturesTest {
         assertEquals(2, m.accessPoints)
         assertEquals("Weakest: near Bedroom, no usable signal. Strongest: near Lounge.", m.summary())
         val c = WalkMap.parse(m.toJson())!!
-        assertEquals(m.toJson(), c.toJson()); assertEquals(18, c.steps); assertNull(c.samples.last().rssi)
+        assertEquals(m.toJson(), c.toJson()); assertEquals(18, c.steps); assertEquals(m.summary(), c.summary()); assertNull(c.samples.last().rssi)
         assertNull(WalkMap.parse("broken")); assertNull(WalkMap.parse(null))
     }
 
@@ -137,7 +138,7 @@ class FeaturesTest {
     @Test fun twoBedroomsAreNotOne() {
         val m = WalkMap()
         m.label("Bedroom"); repeat(3) { m.step(180f); m.sample(-66) }
-        m.label("Bedroom"); repeat(3) { m.step(180f); m.sample(-67) }           // same room again
+        m.back("Bedroom"); repeat(3) { m.step(180f); m.sample(-67) }           // same room again
         repeat(20) { m.step(0f); m.sample(-55) }
         m.label("Bedroom"); repeat(4) { m.step(0f); m.sample(-44) }
         assertEquals(listOf("Bedroom", "Bedroom 2"), m.places().map { it.name })
@@ -148,6 +149,64 @@ class FeaturesTest {
         val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(Canvas(bmp))
         File(System.getProperty("screenshotDir") ?: "build", "walk-two-bedrooms.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
         assertEquals(0, v.overlaps())
+    }
+
+    /**
+     * Walks round a flat with realistic faults and returns the average distance (m) from the true path:
+     * the compass is pulled by up to 35 degrees depending on where you stand, the gyroscope drifts 2 degrees a minute.
+     */
+    private fun wander(seed: Int, useGyro: Boolean, useReturns: Boolean): Double {
+        val r = Random(seed); val a = r.nextDouble(6.28); val b = r.nextDouble(6.28); val start = r.nextDouble(360.0)
+        val fuse = WalkHeading(); val m = WalkMap(); var x = 0.0; var y = 0.0; var n = 0; val truth = arrayListOf(0.0 to 0.0)
+        for (lap in 0..1) for ((h, count) in listOf(0 to 14, 90 to 20, 180 to 14, 270 to 20)) {
+            repeat(count) {
+                x += 0.65 * sin(Math.toRadians(h.toDouble())); y += 0.65 * cos(Math.toRadians(h.toDouble())); truth.add(x to y); n++
+                val compass = h + 25 * sin(x / 2.5 + a) + 10 * sin(y / 2 + b) + r.nextDouble(-6.0, 6.0)
+                val gyro = h + start + n * 0.55 / 60 * 2 * (if (seed % 2 == 0) 1 else -1) + r.nextDouble(-4.0, 4.0)
+                m.step(fuse.step(compass.toFloat(), if (useGyro) gyro.toFloat() else null))
+            }
+            if (h == 90) if (lap == 0) m.label("Kitchen") else if (useReturns) m.back("Kitchen")
+            if (h == 270 && useReturns) m.backAtStart()
+        }
+        return m.trail.zip(truth).map { (p, t) -> hypot(p.x - t.first, p.y - t.second) }.average()
+    }
+
+    @Test fun gyroAndReturnsStraightenTheMap() {
+        fun avg(g: Boolean, b: Boolean) = (1..200).map { wander(it, g, b) }.average()
+        val old = avg(false, false); val gyro = avg(true, false); val returns = avg(false, true); val both = avg(true, true)
+        println("WALK ERROR m: compass %.2f, gyro %.2f, returns %.2f, both %.2f".format(old, gyro, returns, both))
+        assertTrue("$old $gyro $returns $both", both < old * 0.7 && both <= gyro && returns < old)
+    }
+
+    @Test fun returningBringsTheRoomsTogether() {
+        val m = WalkMap()
+        m.label("Bedroom")
+        for (h in listOf(0f, 95f, 190f, 285f)) repeat(12) { m.step(h); m.sample(-50) }     // a square that doesn't close
+        val gap = hypot(m.here.x, m.here.y)
+        m.back("Bedroom")
+        assertTrue(hypot(m.here.x, m.here.y) < gap * 0.3)
+        m.backAtStart()
+        assertTrue(hypot(m.here.x, m.here.y) < 0.1)
+        assertEquals(m.here.x, m.samples.last().x, 1e-9)                   // readings move with the path
+        assertEquals(listOf("Bedroom"), m.places().map { it.name })
+        m.step(0f); m.label("Bedroom")                                     // "Another bedroom"
+        assertEquals(listOf("Bedroom", "Bedroom 2"), m.places().map { it.name })
+        val c = WalkMap.parse(m.toJson())!!
+        assertEquals(m.here.y, c.here.y, 1e-9); assertEquals(2, c.returns)
+        // tapping the wrong room and correcting it without moving undoes the first one
+        val w = WalkMap(); w.label("Office"); repeat(30) { w.step(it * 5f) }
+        val x = w.here.x; w.back("Office"); w.label("Kitchen")
+        assertEquals(x, w.here.x, 1e-9); assertEquals(0, w.returns)
+        // a different step length resizes the walk
+        val before = w.here.x; w.stride = 0.5
+        assertEquals(before * 0.5 / 0.65, w.here.x, 1e-9); assertEquals(15.0, w.metres, 1e-9)
+    }
+
+    @Test fun walksSavedByOlderVersionsStillOpen() {
+        val old = """{"ssid":"Home","steps":3,"trail":[[0,0],[0,0.65],[0,1.3],[0.65,1.3]],"samples":[[0,0.65,-50,"a"],[0.65,1.3,0,""]],"labels":[["Kitchen",0,1.3,1]]}"""
+        val m = WalkMap.parse(old)!!
+        assertEquals(3, m.steps); assertEquals(0.65, m.here.x, 1e-9)
+        assertEquals(1.3, m.places().single().y, 1e-9); assertEquals(3, m.samples.last().at); assertNull(m.samples.last().rssi)
     }
 
     // ---- channels
@@ -243,6 +302,8 @@ class FeaturesTest {
         assertEquals(70, activity.walk.map.steps)
         assertNotNull(activity.walk.map.strongest())
         shot(activity, "tab-walk.png")
+        val offered = activity.walk.choices().map { it.first }
+        assertTrue("$offered", offered.containsAll(listOf("Back at the start", "Back in Kitchen", "Another kitchen", "Bedroom")))
 
         // the bedroom: the phone hops to another access point of the same network, then loses it altogether
         face(270f); activity.walk.label("Bedroom")
@@ -260,6 +321,12 @@ class FeaturesTest {
         activity.walk.javaClass.getDeclaredMethod("resume").apply { isAccessible = true }.invoke(activity.walk); activity.walk.stop()
         assertTrue(texts(page(R.id.pageWalk)), texts(page(R.id.pageWalk)).contains("Weakest: near Kitchen, no usable signal"))
         shot(activity, "tab-walk-done.png")
+        // step length: leaving the app ends the count; nonsense is refused
+        activity.walk.startCount(); assertEquals(0, activity.walk.counting)
+        assertTrue(texts(page(R.id.pageWalk)).contains("0 steps so far")); shot(activity, "tab-walk-measure.png")
+        activity.walk.pause(); assertNull(activity.walk.counting)
+        assertFalse(activity.walk.learnStride(0.0, 20)); assertTrue(activity.walk.learnStride(10.0, 20))
+        assertEquals(activity.walk.map.steps * 0.5, activity.walk.map.metres, 1e-6)
         shadowOf(info).setBSSID("aa:bb:cc:00:00:02"); wait(2)
 
         activity.showTab(1)

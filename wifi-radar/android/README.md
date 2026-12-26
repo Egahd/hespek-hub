@@ -15,7 +15,11 @@ Works on Android 8.0 and newer.
 
 - **Radar:** the networks around you, tracking and the direction finder.
 - **Fix my WiFi:** tap **Test here** where it's bad. In about 15 seconds it measures the signal, asks your router and 1.1.1.1, downloads up to 25 MB from speed.cloudflare.com over WiFi, and says whether the WiFi or the internet is the slow part. Rooms are saved and compared, dead spots included. Channel advice and network protection are below.
-- **Walk map:** draws your path from your steps and the compass, coloured by signal, with a ring on the strongest spot. Tap **I'm in…** to name rooms. Spots without WiFi are marked with a cross. It's a sketch for one floor, not a floor plan. The walk is saved, and pauses if you leave the app. **Share walk recording** exports the raw motion, compass and signal numbers (no names, no location) so step counting can be tested against a real walk.
+- **Walk map:** draws your path from your steps and turns, coloured by signal, with rings on the strongest and weakest spots. Tap **I'm in…** to name rooms. Spots without WiFi are marked with a cross. It's a sketch for one floor, not a floor plan. The walk is saved, and pauses if you leave the app. To make it more accurate:
+  - When you pass a room again, tap **I'm in…** and choose **Back in …** (or **Back at the start**). The whole path is straightened to fit.
+  - Tap **Measure my step length** once and walk a distance you know. Until then a step counts as 65 cm.
+  - Turns come from the gyroscope if the phone has one; the compass only sets the overall direction.
+- **Share walk recording** exports the raw motion, compass and signal numbers (no names, no location) so step counting can be tested against a real walk.
 
 ## Tips
 
