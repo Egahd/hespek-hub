@@ -48,4 +48,5 @@ Plain, second person, short. Numbers carry units. Say what to do next.
 - Signal steps are the same everywhere: good above -60, fair above -70, weak below. On maps they differ in shape too: circle, square, triangle, cross.
 - Never claim more than was measured: mark the strongest spot, not "the router"; distances are words, not metres; a direction only shows when it beats chance; and a check that couldn't finish is not "fine".
 - Replacing or deleting something the person made asks first. Interrupted work is saved and can be resumed.
+- The headline and the map are computed from the same spots, so they can never disagree. Same-named rooms far apart are different rooms.
 - Signal wobbles by a few dB on its own. Under 5 dB is "steady" while tracking, under 6 dB is "about the same" between tests.

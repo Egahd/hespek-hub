@@ -305,8 +305,9 @@ if (MODE === 'scan') {
   var SEC = [[0,'Open'],[1,'WEP'],[2,'WPA'],[3,'WPA/WPA2'],[4,'WPA2'],[5,'WPA2'],[6,'WEP'],
              [7,'WPA-Ent'],[8,'WPA-Ent'],[9,'WPA2-Ent'],[10,'WPA2-Ent'],[11,'WPA3'],[12,'WPA3-Ent'],[13,'WPA2/WPA3']];
   var set = null;
-  try { set = iface.scanForNetworksWithNameError(null, null); } catch (e) { out.error = String(e); }
-  if (nil(set)) {                       // refused or busy: use what macOS found last
+  if (nil(iface)) out.error = 'WiFi is switched off, or this Mac has none';
+  else try { set = iface.scanForNetworksWithNameError(null, null); } catch (e) { out.error = String(e); }
+  if (!nil(iface) && nil(set)) {        // refused or busy: use what macOS found last
     out.error = out.error || 'macOS returned no scan results';
     try { set = iface.cachedScanResults; } catch (e) { out.error = String(e); }
   }

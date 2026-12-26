@@ -42,6 +42,7 @@ jobs:
               data = radar.corewlan(mode)
               print(mode, json.dumps(data)[:600])
               assert isinstance(data["nets"], list) and "current" in data
+              assert "not a function" not in data.get("error", ""), data
           print(len(radar.scan_macos()), "networks;", radar.SCAN_DETAILS)
           print(radar.connection_check())
           PY
