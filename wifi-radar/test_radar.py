@@ -3,6 +3,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 
 import radar
 
@@ -93,6 +94,33 @@ class Parsers(unittest.TestCase):
         nets = radar.parse_corewlan(data)
         self.assertEqual([n["bssid"] for n in nets if n["connected"]], ["aa:bb"])
 
+    def test_corewlan_numbers_as_text(self):
+        # macOS's JavaScript bridge can hand 64-bit integers over as strings
+        data = {"current": {"ssid": "", "bssid": "", "rssi": "-48", "channel": "36"},
+                "nets": [{"ssid": "", "bssid": "", "rssi": "-47", "channel": "36"},
+                         {"ssid": "", "bssid": "", "rssi": "-70", "channel": "6"},
+                         {"ssid": "", "bssid": "", "rssi": None, "channel": None}]}
+        nets = radar.parse_corewlan(data)
+        self.assertEqual([(n["rssi"], n["channel"], n["connected"]) for n in nets], [(-47, 36, True), (-70, 6, False)])
+
+    def test_mac_says_why_it_fell_back(self):
+        with mock.patch.object(radar, "corewlan", return_value={"nets": [], "error": "scan refused"}), \
+                mock.patch.object(radar, "scan_macos_profiler", return_value=[]):
+            radar.scan_macos()
+        self.assertIn("scan refused", radar.Radar(demo=True).snapshot()["note"])
+        with mock.patch.object(radar, "corewlan", return_value={"nets": [{"rssi": -50, "channel": 6}]}):
+            self.assertEqual(len(radar.scan_macos()), 1)
+        self.assertIsNone(radar.SCAN_NOTE)
+
+    def test_gateway_and_ping(self):
+        self.assertEqual(radar.parse_gateway("Darwin", "   route to: default\n    gateway: 192.168.1.1\n  interface: en0"), "192.168.1.1")
+        self.assertEqual(radar.parse_gateway("Windows", "  0.0.0.0          0.0.0.0      192.168.0.1    192.168.0.23     35"), "192.168.0.1")
+        self.assertEqual(radar.parse_gateway("Linux", "Iface Destination Gateway\nwlan0 00000000 0101A8C0 0003"), "192.168.1.1")
+        self.assertIsNone(radar.parse_gateway("Darwin", "route: not in table"))
+        self.assertEqual(radar.parse_ping("64 bytes from 10.0.0.1: icmp_seq=0 ttl=64 time=3.214 ms\nround-trip min/avg = 1.0/2.0 ms"), [3.214])
+        self.assertEqual(radar.parse_ping("Antwort von 10.0.0.1: Bytes=32 Zeit<1ms TTL=64\n    Minimum = 0ms, Maximum = 1ms"), [1.0])
+        self.assertEqual(radar.parse_ping("Request timed out."), [])
+
     def test_proc_wireless(self):
         self.assertEqual(radar.parse_proc_wireless(PROC_WIRELESS), (None, -50, None))
         self.assertEqual(radar.parse_proc_wireless(PROC_WIRELESS.replace("-50.", "206.")), (None, -50, None))
@@ -122,7 +150,30 @@ class LiveMerge(unittest.TestCase):
         self.assertEqual(ap["rssi"], -48)
 
 
+    def test_leaving_the_network_clears_connected(self):
+        r = radar.Radar(demo=True)
+        r.merge([{"ssid": "Home", "bssid": "aa", "rssi": -60, "channel": 6, "connected": True}])
+        r.merge([{"ssid": "Home", "bssid": "aa", "rssi": -80, "channel": 6}])
+        self.assertFalse(any(a["connected"] for a in r.snapshot()["aps"]))
+        r.merge_live("aa", -60, None)            # Windows: only the live reader knows
+        r.merge([{"ssid": "Home", "bssid": "aa", "rssi": -60, "channel": 6}])
+        self.assertTrue(r.snapshot()["aps"][0]["connected"])
+
+
 class Updates(unittest.TestCase):
+    def test_mac_certificate_problem_falls_back_to_system_curl(self):
+        err = radar.urllib.error.URLError(radar.ssl.SSLCertVerificationError("self-signed certificate in chain"))
+        done = mock.Mock(returncode=0, stdout=b"{}")
+        with mock.patch.object(radar.urllib.request, "urlopen", side_effect=err), \
+                mock.patch.object(radar.subprocess, "run", return_value=done) as run:
+            with mock.patch.object(radar.platform, "system", return_value="Darwin"):
+                self.assertEqual(radar.Updater(enabled=False)._get("version.json"), "{}")
+            cmd = run.call_args[0][0]
+            self.assertEqual(cmd[0], "/usr/bin/curl")
+            self.assertFalse({"-k", "--insecure"} & set(cmd))          # certificates are still checked
+            with mock.patch.object(radar.platform, "system", return_value="Linux"), self.assertRaises(radar.urllib.error.URLError):
+                radar.Updater(enabled=False)._get("version.json")
+
     def test_validate_accepts_good_update(self):
         src = read(radar.__file__).replace("VERSION = 0 ", "VERSION = 7 ", 1)
         html = read(os.path.join(radar.HERE, "index.html"))

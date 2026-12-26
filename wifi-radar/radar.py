@@ -24,11 +24,15 @@ import os
 import platform
 import random
 import re
+import shutil
+import socket
+import ssl
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -288,21 +292,30 @@ def live_linux():
 MAC_SCAN_JS = r"""
 ObjC.import('CoreWLAN');
 var iface = $.CWWiFiClient.sharedWiFiClient.interface;
-function s(v) { v = ObjC.unwrap(v); return v ? String(v) : ''; }
-function ch(c) { try { return c.channelNumber; } catch (e) { return null; } }
-var cur = {ssid: s(iface.ssid), bssid: s(iface.bssid), rssi: iface.rssiValue, channel: ch(iface.wlanChannel)};
-var out = {current: cur, nets: []};
+function s(v) { try { v = ObjC.unwrap(v); return v ? String(v) : ''; } catch (e) { return ''; } }
+// 64-bit integers can cross this bridge as text, so always convert
+function num(f) { try { var n = Number(f()); return isNaN(n) ? null : n; } catch (e) { return null; } }
+function nil(o) { try { return !o || o.isNil(); } catch (e) { return false; } }
+var cur = {ssid: s(iface.ssid), bssid: s(iface.bssid), rssi: num(function () { return iface.rssiValue; }),
+           channel: num(function () { return iface.wlanChannel.channelNumber; })};
+var out = {current: cur, nets: [], error: ''};
 if (MODE === 'scan') {
   var SEC = [[0,'Open'],[1,'WEP'],[2,'WPA'],[3,'WPA/WPA2'],[4,'WPA2'],[5,'WPA2'],[6,'WEP'],
              [7,'WPA-Ent'],[8,'WPA-Ent'],[9,'WPA2-Ent'],[10,'WPA2-Ent'],[11,'WPA3'],[12,'WPA3-Ent'],[13,'WPA2/WPA3']];
-  var set = iface.scanForNetworksWithNameError(null, null);
-  var arr = set.allObjects;
-  for (var i = 0; i < arr.count; i++) {
+  var set = null;
+  try { set = iface.scanForNetworksWithNameError(null, null); } catch (e) { out.error = String(e); }
+  if (nil(set)) {                       // refused or busy: use what macOS found last
+    out.error = out.error || 'macOS returned no scan results';
+    try { set = iface.cachedScanResults; } catch (e) { out.error = String(e); }
+  }
+  var arr = nil(set) ? null : set.allObjects, count = arr ? num(function () { return arr.count; }) : 0;
+  for (var i = 0; i < count; i++) {
     var n = arr.objectAtIndex(i), sec = '';
     for (var j = SEC.length - 1; j >= 0; j--) {
       try { if (n.supportsSecurity(SEC[j][0])) { sec = SEC[j][1]; break; } } catch (e) {}
     }
-    out.nets.push({ssid: s(n.ssid), bssid: s(n.bssid), rssi: n.rssiValue, channel: ch(n.wlanChannel), security: sec});
+    out.nets.push({ssid: s(n.ssid), bssid: s(n.bssid), rssi: num(function () { return n.rssiValue; }),
+                   channel: num(function () { return n.wlanChannel.channelNumber; }), security: sec});
   }
 }
 JSON.stringify(out);
@@ -310,16 +323,28 @@ JSON.stringify(out);
 
 
 def corewlan(mode, timeout=30):
-    out = run(["osascript", "-l", "JavaScript", "-e", f"var MODE = '{mode}';" + MAC_SCAN_JS], timeout=timeout)
-    return json.loads(out or "{}")
+    p = subprocess.run(["osascript", "-l", "JavaScript", "-e", f"var MODE = '{mode}';" + MAC_SCAN_JS],
+                       capture_output=True, text=True, timeout=timeout, encoding="utf-8", errors="replace")
+    if not p.stdout.strip():
+        raise RuntimeError(p.stderr.strip()[-200:] or f"osascript stopped with code {p.returncode}")
+    return json.loads(p.stdout)
+
+
+def _int(v):
+    try:
+        return int(float(v))
+    except (TypeError, ValueError):
+        return None
 
 
 def parse_corewlan(data):
     """Turn the CoreWLAN JSON into scan results. Without Location access macOS
     hides names and BSSIDs, so those networks get a pseudo id from their channel."""
-    cur = data.get("current") or {}
+    def clean(n):
+        return dict(n, rssi=_int(n.get("rssi")), channel=_int(n.get("channel")))
+    cur = clean(data.get("current") or {})
     nets, rank = [], {}
-    raw = sorted((n for n in data.get("nets", []) if isinstance(n.get("rssi"), int) and n["rssi"] < 0),
+    raw = sorted((n for n in map(clean, data.get("nets", [])) if n["rssi"] is not None and n["rssi"] < 0),
                  key=lambda n: -n["rssi"])
     # which scanned network is the one we're connected to
     conn = None
@@ -346,20 +371,28 @@ def parse_corewlan(data):
     return nets
 
 
+SCAN_NOTE = None      # why the list is incomplete, shown on the page
+
+
 def scan_macos():
+    global SCAN_NOTE
     try:
-        nets = parse_corewlan(corewlan("scan"))
+        data = corewlan("scan")
+        nets = parse_corewlan(data)
         if nets:
+            SCAN_NOTE = None
             return nets
-    except Exception:
-        pass
+        why = data.get("error") or f"{len(data.get('nets', []))} networks, none with a signal level"
+    except Exception as e:
+        why = str(e) or e.__class__.__name__
+    SCAN_NOTE = f"macOS only shared the network you're on, so others are missing. Reason: {why}"
     return scan_macos_profiler()
 
 
 def live_macos():
     cur = corewlan("live", timeout=5).get("current") or {}
-    rssi = cur.get("rssi")
-    if not isinstance(rssi, int) or rssi >= 0:
+    rssi = _int(cur.get("rssi"))
+    if rssi is None or rssi >= 0:
         return None
     return cur.get("bssid") or None, rssi, cur.get("ssid") or None
 
@@ -446,6 +479,7 @@ class Radar:
         self.error = None
         self.scans = 0
         self.last_scan = None
+        self.last_live = 0     # when the live reader last saw a connection
         self.connected = None  # bssid of the network this computer is connected to
         sysname = platform.system()
         self.source = "demo" if demo else {"Windows": "netsh", "Linux": "nmcli",
@@ -499,6 +533,9 @@ class Radar:
         with self.lock:
             self.scans += 1
             self.last_scan = now
+            # left the network: neither this scan nor the live reader sees a connection
+            if not any(r.get("connected") for r in results) and now - self.last_live > 5:
+                self.connected = None
             for r in results:
                 if r.get("rssi") is None:
                     continue
@@ -523,6 +560,7 @@ class Radar:
             if not key:
                 return
             self.connected = key
+            self.last_live = now
             ap = self._get(key, rssi, now)
             if ssid and not ap["ssid"]:
                 ap["ssid"] = ssid
@@ -546,7 +584,80 @@ class Radar:
             aps.sort(key=lambda a: -a["smooth"])
             return {"aps": aps, "error": self.error, "scans": self.scans,
                     "source": self.source, "interval": self.interval,
-                    "lastScan": self.last_scan, "now": now}
+                    "lastScan": self.last_scan, "now": now, "note": SCAN_NOTE}
+
+
+# -------------------------------------------------------- connection check
+
+def parse_gateway(system, out):
+    """The router's address from the operating system's routing table."""
+    if system == "Darwin":                                   # route -n get default
+        m = re.search(r"gateway:\s*(\d+(?:\.\d+){3})", out)
+        return m and m.group(1)
+    if system == "Windows":                                  # route print -4 0.0.0.0
+        m = re.search(r"0\.0\.0\.0\s+0\.0\.0\.0\s+(\d+(?:\.\d+){3})", out)
+        return m and m.group(1)
+    for line in out.splitlines()[1:]:                        # /proc/net/route
+        f = line.split()
+        if len(f) > 2 and f[1] == "00000000" and f[2] != "00000000":
+            return ".".join(str(b) for b in reversed(bytes.fromhex(f[2])))
+    return None
+
+
+def gateway():
+    system = platform.system()
+    if system == "Linux":
+        with open("/proc/net/route") as f:
+            return parse_gateway(system, f.read())
+    cmd = ["route", "-n", "get", "default"] if system == "Darwin" else ["route", "print", "-4", "0.0.0.0"]
+    return parse_gateway(system, run(cmd, timeout=5))
+
+
+def parse_ping(out):
+    """Reply times in ms. Only reply lines carry a TTL, in every language Windows speaks."""
+    times = []
+    for line in out.splitlines():
+        m = "ttl" in line.lower() and re.search(r"[=<]\s*(\d+(?:[.,]\d+)?)\s*ms", line)
+        if m:
+            times.append(float(m.group(1).replace(",", ".")))
+    return times
+
+
+def ping(ip):
+    system = platform.system()
+    if system == "Windows":
+        return parse_ping(run(["ping", "-n", "5", "-w", "1000", ip], timeout=15)), 5
+    if not shutil.which("ping"):
+        return [], 0
+    wait = "1000" if system == "Darwin" else "1"            # macOS counts in ms, Linux in s
+    return parse_ping(run(["ping", "-c", "10", "-i", "0.2", "-W", wait, ip], timeout=15)), 10
+
+
+def median(v):
+    return round(sorted(v)[len(v) // 2], 1) if v else None
+
+
+def connection_check():
+    """Times to the router and to the internet. The page measures download speed itself."""
+    try:
+        gw = gateway()
+        got, sent = ping(gw) if gw else ([], 0)
+    except Exception:
+        got, sent = [], 0
+    net, failed = [], 0
+    while len(net) + failed < 8 and failed < 3:
+        t = time.perf_counter()
+        try:
+            socket.create_connection(("1.1.1.1", 443), timeout=1.5).close()
+            net.append((time.perf_counter() - t) * 1000)
+        except OSError:
+            failed += 1
+    try:
+        names = bool(socket.getaddrinfo("speed.cloudflare.com", 443))
+    except OSError:
+        names = False
+    return {"routerMs": median(got), "routerLoss": max(0.0, 1 - len(got) / sent) if sent else 1.0,
+            "netMs": median(net), "netLoss": failed / (len(net) + failed), "names": names}
 
 
 # ----------------------------------------------------------------- updates
@@ -573,10 +684,20 @@ class Updater:
         self.on_restart = None
 
     def _get(self, name, timeout=20):
-        req = urllib.request.Request(UPDATE_BASE + name + f"?t={int(time.time())}",
-                                     headers={"Cache-Control": "no-cache", "User-Agent": "wifi-radar"})
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return r.read().decode("utf-8")
+        url = UPDATE_BASE + name + f"?t={int(time.time())}"
+        req = urllib.request.Request(url, headers={"Cache-Control": "no-cache", "User-Agent": "wifi-radar"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read().decode("utf-8")
+        except urllib.error.URLError as e:
+            # Python on a Mac doesn't know certificates added to the Keychain (antivirus, VPN,
+            # work networks). macOS's own curl does, and still verifies the server.
+            if not isinstance(e.reason, ssl.SSLCertVerificationError) or platform.system() != "Darwin":
+                raise
+            p = subprocess.run(["/usr/bin/curl", "-fsSL", "--max-time", str(timeout), url], capture_output=True)
+            if p.returncode:
+                raise RuntimeError(p.stderr.decode("utf-8", "replace").strip()[-160:] or "curl failed") from e
+            return p.stdout.decode("utf-8")
 
     def check(self):
         self.state, self.error = "checking", None
@@ -664,6 +785,9 @@ def make_handler(radar, updater):
             if self.path.startswith("/api/update"):
                 threading.Thread(target=updater.apply, daemon=True).start()
                 self.json({"ok": True}, 202)
+            elif self.path.startswith("/api/check"):
+                self.json({"routerMs": 4.0, "routerLoss": 0.0, "netMs": 17.0, "netLoss": 0.0, "names": True, "demo": True}
+                          if radar.demo else connection_check())
             else:
                 self.send(404, b"not found", "text/plain")
     return Handler

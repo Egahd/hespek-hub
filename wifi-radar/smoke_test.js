@@ -46,8 +46,20 @@ const fail = msg => { console.error('SMOKE TEST FAILED:', msg); process.exitCode
     }
     if (!(step >= 1)) fail(`direction finder took no reading (step=${step})`);
 
+    await page.click('#tab-rooms');
+    await page.click('#rChips >> text=Kitchen');
+    await page.click('#rGo');
+    await page.waitForSelector('.room:has-text("Kitchen")', { timeout: 25000 }).catch(() => fail('measuring a room saved nothing'));
+    await page.click('#tab-channels');
+    if (!/channel/i.test(await page.textContent('#cAdvice'))) fail('no channel advice');
+    await page.click('#tab-check');
+    await page.click('#kGo');
+    await page.waitForSelector('#kOut .find', { timeout: 25000 }).catch(() => fail('connection test gave no answer'));
+    await page.click('#tab-radar');
+    if (!(await page.isVisible('#radar'))) fail('radar did not come back');
+
     if (errors.length) fail('page errors: ' + errors.join(' | '));
-    if (!process.exitCode) console.log(`smoke test passed: ${rows} networks, radar drawn, finder works`);
+    if (!process.exitCode) console.log(`smoke test passed: ${rows} networks, radar drawn, finder and tabs work`);
   } finally {
     await browser.close();
     server.kill();

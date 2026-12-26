@@ -127,6 +127,40 @@ select{cursor:pointer}
 .brow{display:flex;gap:8px;margin-top:14px}
 .brow .btn{flex:1}
 
+/* tabs */
+nav{display:flex;gap:4px;max-width:1240px;margin:0 auto 16px;padding:4px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+nav button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border:0;border-radius:9px;background:none;color:var(--ink-2);cursor:pointer;font-size:14.5px;font-weight:550}
+nav button:hover{color:var(--ink)}
+nav button[aria-selected=true]{background:var(--raised);color:var(--phos)}
+.view{display:none;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;max-width:1240px;margin:0 auto;align-items:start}
+.view.show{display:grid}
+main.off{display:none}
+.wrap{max-width:1240px;margin:0 auto}.wrap>*{margin-bottom:16px}
+.view h2{font-size:20px;font-weight:650;line-height:1.3}
+.view h3{font-size:16px;font-weight:650}
+.view p{font-size:14.5px;color:var(--ink-2);margin-top:4px}
+.view p.lead{font-size:17px;font-weight:600;color:var(--ink);line-height:1.45;margin-top:8px}
+.view p.fine{font-size:13px;color:var(--ink-3);margin-top:12px}
+input[type=text]{width:100%;min-height:44px;background:var(--well);border:1px solid var(--line2);border-radius:10px;padding:0 12px;font-size:15px;outline:none;margin-top:14px}
+input[type=text]::placeholder{color:var(--ink-3)}
+input[type=text]:focus{border-color:var(--phos-d)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 14px}
+.chips .btn.on{background:var(--raised)}
+.room{padding:16px 0;border-top:1px solid var(--line)}
+.room:first-of-type{margin-top:16px}
+.room .rh{display:flex;justify-content:space-between;gap:12px;font-size:16px;font-weight:650}
+.room .rh span:first-child{overflow-wrap:anywhere;min-width:0}
+.room .meter{margin:8px 0}
+.room .brow{justify-content:flex-start;margin-top:10px}.room .brow .btn{flex:none}
+#cChart{width:100%;height:240px;display:block;margin-top:12px}
+.load{display:grid;grid-template-columns:72px 1fr 92px;gap:12px;align-items:center;margin-top:12px;font-size:14px}
+.load .meter{margin:0}.load span:last-child{text-align:right;color:var(--ink-2)}
+.find{display:grid;grid-template-columns:22px 1fr;gap:10px;margin-top:16px}
+.find svg{margin-top:3px}.find b{font-size:16px;font-weight:650}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:8px 0 0 32px;font-size:14.5px;color:var(--ink-2)}
+.kv b{color:var(--ink);font-weight:600;text-align:right}
+@media(max-width:860px){.view{grid-template-columns:minmax(0,1fr)}nav button{flex:1;flex-direction:column;gap:3px;padding:8px 2px;font-size:12.5px}}
+
 /* updates */
 .upd h3{font-size:16px;color:var(--phos)}
 .upd p{font-size:14px;margin-top:4px;line-height:1.5}
@@ -150,6 +184,12 @@ footer{max-width:1240px;margin:18px auto 0;display:flex;justify-content:space-be
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
   <symbol id="i-flat" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
   <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
+  <symbol id="i-rooms" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9H4zM10 20v-6h4v6"/></symbol>
+  <symbol id="i-channels" viewBox="0 0 24 24"><path d="M3 19h18M4 19c3 0 2.5-12 5-12s2 12 5 12M10 19c3 0 2.5-7 5-7s2 7 5 7"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M12 3l7.5 3v5.5c0 4.5-3.2 7.8-7.5 9.5-4.3-1.7-7.5-5-7.5-9.5V6zM8.8 12l2.4 2.4 4.2-4.6"/></symbol>
+  <symbol id="i-good" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.01"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
 </svg>
 
@@ -158,7 +198,18 @@ footer{max-width:1240px;margin:18px auto 0;display:flex;justify-content:space-be
   <div class="status" role="status"><i class="dot" id="dot"></i><span id="status">Connecting…</span></div>
 </header>
 
-<main>
+<nav role="tablist" aria-label="Sections">
+  <button role="tab" id="tab-radar" aria-controls="v-radar" aria-selected="true"><svg class="i"><use href="#i-radar"/></svg>Radar</button>
+  <button role="tab" id="tab-rooms" aria-controls="v-rooms" aria-selected="false"><svg class="i"><use href="#i-rooms"/></svg>Rooms</button>
+  <button role="tab" id="tab-channels" aria-controls="v-channels" aria-selected="false"><svg class="i"><use href="#i-channels"/></svg>Channels</button>
+  <button role="tab" id="tab-check" aria-controls="v-check" aria-selected="false"><svg class="i"><use href="#i-check"/></svg>Check</button>
+</nav>
+<div class="wrap">
+  <div class="err-box" id="err" role="alert"></div>
+  <div class="info" id="scanNote" style="display:none"></div>
+</div>
+
+<main id="v-radar" role="tabpanel" aria-labelledby="tab-radar">
   <section class="card a-radar" aria-label="Radar">
     <div class="radar-wrap"><canvas id="radar" aria-label="Radar of nearby WiFi networks"></canvas><div class="tip" id="tip"></div></div>
     <div class="radar-foot">
@@ -175,8 +226,6 @@ footer{max-width:1240px;margin:18px auto 0;display:flex;justify-content:space-be
   </section>
 
   <div class="a-top">
-    <div class="err-box" id="err"></div>
-
     <div class="card upd" id="upd">
       <h3 id="updTitle">Update available</h3>
       <p id="updNotes"></p>
@@ -192,6 +241,8 @@ footer{max-width:1240px;margin:18px auto 0;display:flex;justify-content:space-be
       <div class="label">Your connection</div>
       <h2 id="iName">Looking for networks…</h2>
       <p id="iText">Pick any network on the radar or in the list to track its signal as you walk.</p>
+      <div class="label" style="margin-top:14px">Having trouble?</div>
+      <div class="brow" style="margin-top:6px"><button class="btn" data-go="rooms">Bad in one room</button><button class="btn" data-go="check">Slow everywhere</button></div>
     </div>
 
     <div class="card raised track" id="track">
@@ -250,6 +301,43 @@ footer{max-width:1240px;margin:18px auto 0;display:flex;justify-content:space-be
     <div class="list" id="list"><div class="empty">Scanning…</div></div>
   </section>
 </main>
+
+<section class="view" id="v-rooms" role="tabpanel" aria-labelledby="tab-rooms">
+  <div class="card">
+    <h2>Rooms</h2>
+    <p>Carry the laptop to where you use your WiFi, name the spot and measure. Do each room, then see which one needs help.</p>
+    <input type="text" id="rName" placeholder="Room name" aria-label="Room name" maxlength="40" autocomplete="off">
+    <div class="chips" id="rChips"></div>
+    <button class="btn primary wide" id="rGo">Measure here</button>
+    <div class="meter" id="rBar" style="display:none"><b style="background:var(--phos)"></b></div>
+    <p id="rMsg" role="status" style="color:var(--ink);margin-top:10px"></p>
+  </div>
+  <div class="card" id="rList"></div>
+</section>
+
+<section class="view" id="v-channels" role="tabpanel" aria-labelledby="tab-channels">
+  <div class="card">
+    <h2>Channels</h2>
+    <p class="lead" id="cAdvice"></p>
+    <p id="cHow"></p>
+    <p>For the best answer, sit next to your router.</p>
+    <div class="chips" id="cBands" style="margin-bottom:0"></div>
+    <canvas id="cChart" role="img"></canvas>
+    <p class="fine">Each hump is a network: taller is stronger. Humps that overlap yours slow each other down. This computer can't see how wide each network is, so the usual widths are drawn: 20 MHz on 2.4 GHz, 80 MHz above.</p>
+  </div>
+  <div class="card" id="cLoads"></div>
+</section>
+
+<section class="view" id="v-check" role="tabpanel" aria-labelledby="tab-check">
+  <div class="card">
+    <h2>Is it the WiFi or the internet?</h2>
+    <p>Tests the link to your router, then the internet beyond it.</p>
+    <button class="btn primary wide" id="kGo" style="margin-top:14px">Test my connection</button>
+    <div id="kOut" role="status"></div>
+    <p class="fine">Takes about 15 seconds. It downloads up to 25 MB from Cloudflare. If a network cable is plugged in, that may be tested instead of WiFi.</p>
+  </div>
+  <div class="card" id="kSafe"></div>
+</section>
 <footer>
   <span id="ver">WiFi Radar</span>
   <button class="btn" id="checkUpd">Check for updates</button>
@@ -270,7 +358,7 @@ const SWEEP_MS = 4000, RANGES = [5, 10, 20, 50, 100], RINGS = [1, 2, 5, 10, 20, 
 let range = 20, rangeDraw = 20;
 
 const C = {strong: '#5cf59a', fair: '#ffcf5a', weak: '#ff7a66'};
-const color = r => r > -60 ? C.strong : r > -75 ? C.fair : C.weak;
+const color = r => r > -60 ? C.strong : r > -70 ? C.fair : C.weak;
 const quality = r => Math.max(0, Math.min(100, (r + 95) * 100 / 65)); // -95..-30 dBm → 0..100
 const qualWord = r => r > -50 ? 'Excellent' : r > -60 ? 'Good' : r > -70 ? 'Fair' : r > -80 ? 'Weak' : 'Very weak';
 const radiusFor = (d, R) => R * Math.min(1, Math.log1p(d) / Math.log1p(rangeDraw));   // log scale, zooms to fit
@@ -284,7 +372,7 @@ const dbm = r => String(r).replace('-', '\u2212');
 const fmtDist = d => d < 10 ? d.toFixed(1).replace(/\.0$/, '') : Math.round(d);
 
 // ---------- polling
-let serverNow = 0;
+let serverNow = 0, view = 'radar';
 async function poll() {
   try {
     const r = await fetch('/api/scan', {cache: 'no-store'});
@@ -296,7 +384,9 @@ async function poll() {
     $('dot').classList.toggle('err', !!data.error);
     $('err').style.display = data.error ? 'block' : 'none';
     $('err').textContent = data.error ? 'Scan problem: ' + data.error : '';
-    fitRange(); renderList(); renderTrack(); renderStatus();
+    $('scanNote').style.display = data.note ? 'block' : 'none';
+    $('scanNote').textContent = data.note || '';
+    fitRange(); renderList(); renderTrack(); renderStatus(); measureTick(); renderView();
   } catch (e) {
     $('dot').classList.add('err');
     $('status').textContent = 'Radar server not reachable';
@@ -309,7 +399,6 @@ function renderStatus() {
   $('status').textContent = `${source === 'demo' ? 'Demo · ' : ''}${aps.length} network${aps.length === 1 ? '' : 's'} · ${when}`;
 }
 setInterval(renderStatus, 1000);
-poll();
 
 // pick the smallest range that holds every visible network
 function fitRange() {
@@ -336,6 +425,7 @@ const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h 
 
 function draw(t) {
   const W = cv.clientWidth, c = W / 2, R = c - 14;
+  if (!W) return requestAnimationFrame(draw);                          // another tab is open
   rangeDraw += (range - rangeDraw) * (reduced ? 1 : 0.08);              // smooth zoom
   ctx.clearRect(0, 0, W, W);
 
@@ -522,7 +612,7 @@ $('q').addEventListener('input', e => { filter = e.target.value.trim().toLowerCa
 $('band').addEventListener('change', e => { band = e.target.value; fitRange(); renderList(); });
 $('sort').addEventListener('change', e => { sortBy = e.target.value; renderList(); });
 addEventListener('keydown', e => {
-  if (e.key !== 'Escape') return;
+  if (e.key !== 'Escape' || view !== 'radar') return;
   if (finder) closeFinder(); else if (selected) select(selected);
 });
 
@@ -822,6 +912,266 @@ $('checkUpd').onclick = async () => {
 };
 version(false);
 setInterval(() => version(false), 60000);
+
+// ---------- tabs
+const VIEWS = ['radar', 'rooms', 'channels', 'check'];
+function go(v) {
+  view = VIEWS.includes(v) ? v : 'radar';
+  for (const n of VIEWS) {
+    $('tab-' + n).setAttribute('aria-selected', n === view); $('tab-' + n).tabIndex = n === view ? 0 : -1;
+    if (n !== 'radar') $('v-' + n).classList.toggle('show', n === view);
+  }
+  $('v-radar').classList.toggle('off', view !== 'radar');
+  history.replaceState(null, '', view === 'radar' ? location.pathname : '#' + view);
+  if (view === 'radar') resize();
+  renderView();
+}
+for (const n of VIEWS) $('tab-' + n).onclick = () => go(n);
+document.querySelector('nav').addEventListener('keydown', e => {
+  const d = {ArrowRight: 1, ArrowLeft: -1}[e.key];
+  if (!d) return;
+  go(VIEWS[(VIEWS.indexOf(view) + d + VIEWS.length) % VIEWS.length]); $('tab-' + view).focus();
+});
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+function renderView() {
+  if (view === 'rooms') noteHome(); else if (view === 'channels') renderChannels(); else if (view === 'check') renderSafety();
+}
+const ownAp = () => aps.find(a => a.connected && a.age < 8);
+
+// ---------- rooms (same rules as the Android app)
+const DEAD = -100, MEASURE_MS = 12000, SETTLE_MS = 3000, STALE_MS = 600000;
+let rooms = [], home = null, measuring = null, shownHome;
+try { rooms = JSON.parse(store('radarRooms') || '[]'); if (!Array.isArray(rooms)) rooms = []; } catch (e) { rooms = []; }
+if (rooms.length) home = rooms.reduce((p, q) => q.at > p.at ? q : p).ssid;
+const goodFor = r => r.avg <= DEAD ? 'No connection here' : r.avg > -60 ? 'Good for 4K video, calls and gaming'
+  : r.avg > -70 ? 'Fine for HD video and calls' : r.avg > -80 ? 'Patchy: slow pages, calls may drop' : 'Barely usable: likely to disconnect';
+function change(r) {
+  if (r.prev == null) return '';
+  const was = r.prev <= DEAD, dead = r.avg <= DEAD, d = r.avg - r.prev;
+  return was && dead ? 'Still no connection' : was ? 'Better: it had no connection before' : dead ? 'Worse: it had a connection before'
+    : r.band !== r.prevBand ? `Now on ${r.band}, was ${r.prevBand}, so not a like-for-like comparison`
+    : Math.abs(d) < 3 ? 'Same as before' : `${Math.abs(Math.round(d))} dB ${d > 0 ? 'better' : 'worse'} than before`;
+}
+const outdated = (r, rs) => rs.some(q => q.ssid === r.ssid && q.prev != null && q.at - r.at > STALE_MS);
+function roomAdvice(rs) {
+  if (!rs.length) return '';
+  const best = rs.reduce((p, q) => q.avg > p.avg ? q : p), worst = rs.reduce((p, q) => q.avg < p.avg ? q : p), dead = worst.avg <= DEAD;
+  return dead && rs.length === 1 ? `No connection in ${worst.name}. Now measure the room next to it, then the one with the router.`
+    : rs.length === 1 ? 'Now measure another room to compare.'
+    : worst.avg > -60 ? 'The signal is strong in every spot. If one still feels slow, open Check while you\'re there.'
+    : worst.avg > -70 ? `The signal is good enough everywhere; ${worst.name} is the weakest. If it still feels slow, open Check while you're there.`
+    : best.avg <= -70 ? 'Every spot is weak. Measure right next to the router: if that\'s weak too, the router may be the problem.'
+    : (dead ? `${worst.name} has no connection. ` : `${worst.name} is the weakest spot. `)
+      + `Move the router toward it, or put a mesh unit or extender about halfway between ${best.name} and ${worst.name}. Then measure again.`;
+}
+function addRoom(rs, name, ssid, band, avg, at) {
+  const same = r => r.name.toLowerCase() === name.toLowerCase() && r.ssid === ssid, old = rs.find(same);
+  return [...rs.filter(r => !same(r)), {name, ssid, band, avg, at, ...(old ? {prev: old.avg, prevBand: old.band} : {})}].sort((p, q) => q.avg - p.avg);
+}
+$('rChips').innerHTML = ['Living room', 'Kitchen', 'Bedroom', 'Second bedroom', 'Office', 'Hallway', 'Garden'].map(n => `<button class="btn">${n}</button>`).join('');
+$('rChips').onclick = e => { const b = e.target.closest('button'); if (b) $('rName').value = b.textContent; };
+$('rName').onkeydown = e => { if (e.key === 'Enter') measure($('rName').value); };
+$('rGo').onclick = () => measure($('rName').value);
+const say = t => $('rMsg').textContent = t;
+function noteHome() {
+  const o = ownAp();
+  if (o && !measuring) home = nameOf(o);
+  if (home !== shownHome) renderRooms();
+}
+function measure(name) {
+  if (measuring) return;
+  noteHome();
+  if (home === null) return say('Connect to your WiFi first.');
+  if (!name.trim()) { say('Give this spot a name first.'); return $('rName').focus(); }
+  measuring = {name: name.trim(), t0: Date.now(), got: [], band: ''};
+  $('rGo').disabled = true; $('rBar').style.display = 'block'; $('rBar').firstChild.style.width = '0';
+  say(ownAp() ? `Measuring ${measuring.name}… stay where you are.` : 'You\'re not on WiFi here. Waiting to see if this computer can connect…');
+  $('v-rooms').scrollIntoView({block: 'nearest'});
+}
+function measureDone(t) { measuring = null; $('rGo').disabled = false; $('rBar').style.display = 'none'; say(t); }
+function measureTick() {
+  const m = measuring; if (!m) return;
+  const o = ownAp(), ms = Date.now() - m.t0;
+  if (o && nameOf(o) !== home) return measureDone(`This computer joined ${nameOf(o) || 'a hidden network'} instead. Switch back and measure again.`);
+  $('rBar').firstChild.style.width = Math.min(100, ms / MEASURE_MS * 100) + '%';
+  if (ms > SETTLE_MS) m.got.push(o ? o.rssi : null);
+  if (o) m.band = o.band;
+  if (ms < MEASURE_MS || !m.got.length) return;
+  const live = m.got.filter(v => v !== null), dead = live.length * 2 < m.got.length;
+  const avg = dead ? DEAD : live.reduce((p, q) => p + q, 0) / live.length;
+  rooms = addRoom(rooms, m.name, home, dead ? '' : m.band, avg, Date.now());
+  store('radarRooms', JSON.stringify(rooms)); $('rName').value = '';
+  measureDone(`${m.name}: ${dead ? 'no connection. Saved as a dead spot.' : qualWord(avg).toLowerCase() + ' signal, saved.'}`); renderRooms();
+}
+function renderRooms() {
+  shownHome = home;
+  const here = rooms.filter(r => r.ssid === home), all = [...here, ...rooms.filter(r => r.ssid !== home)];
+  $('rList').innerHTML = !rooms.length ? '<h3>Your rooms will appear here</h3><p>Start next to the router, then go to the room that gives you trouble.</p>'
+    : (here.length ? `<p class="lead" style="margin-top:0">${esc(roomAdvice(here))}</p>` : '')
+    + (here.some(r => outdated(r, rooms)) ? '<p>Some readings are older. If you moved the router, measure those rooms again too.</p>' : '')
+    + all.map(r => `<div class="room"><div class="rh"><span>${esc(r.name)}</span><span style="color:${color(r.avg)}">${r.avg <= DEAD ? 'No signal' : qualWord(r.avg)}</span></div>
+      <div class="meter"><b style="width:${quality(r.avg)}%;background:${color(r.avg)}"></b></div><div>${goodFor(r)}</div>${change(r) ? `<div>${esc(change(r))}</div>` : ''}
+      <div class="label">${esc([r.ssid !== home ? r.ssid || 'Hidden network' : '', r.avg <= DEAD ? '' : `${dbm(Math.round(r.avg))} dBm on ${r.band}`, new Date(r.at).toLocaleDateString(undefined, {dateStyle: 'medium'}) + (outdated(r, rooms) ? ' (older reading)' : '')].filter(Boolean).join(' · '))}</div>
+      <div class="brow">${r.ssid === home ? `<button class="btn" data-again="${esc(r.name)}" aria-label="Measure ${esc(r.name)} again">Measure again</button>` : ''}<button class="btn" data-del="${rooms.indexOf(r)}" aria-label="Remove ${esc(r.name)}">Remove</button></div></div>`).join('')
+    + '<button class="btn wide" id="rCopy">Copy these results</button>';
+}
+$('rList').onclick = async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.again) measure(b.dataset.again);
+  else if (b.dataset.del) {
+    const r = rooms[+b.dataset.del];
+    if (confirm(`Remove ${r.name}?`)) { rooms = rooms.filter(q => q !== r); store('radarRooms', JSON.stringify(rooms)); renderRooms(); }
+  } else {
+    const t = 'WiFi results\n' + rooms.map(r => `${r.name}: ${r.avg <= DEAD ? 'no connection' : `${qualWord(r.avg)}, ${Math.round(r.avg)} dBm on ${r.band}`}`).join('\n');
+    try { await navigator.clipboard.writeText(t); toast('Copied'); } catch (err) { toast('Copying was blocked by the browser'); }
+  }
+};
+
+// ---------- channels
+const BANDS = ['2.4 GHz', '5 GHz', '6 GHz'];
+const FIVE = [['36\u201348', 5170, 5250], ['52\u201364', 5250, 5330], ['100\u2013112', 5490, 5570], ['116\u2013128', 5570, 5650], ['132\u2013144', 5650, 5730], ['149\u2013161', 5735, 5815]];
+let chBand = null;
+function span(a) {                       // MHz an access point occupies, at the usual width for its band
+  const c = a.channel;
+  if (c == null) return null;
+  if (a.band === '2.4 GHz') { const f = c === 14 ? 2484 : 2407 + 5 * c; return [f - 10, f + 10]; }
+  if (a.band === '5 GHz') { const f = 5000 + 5 * c, b = FIVE.find(x => f > x[1] && f < x[2]); return b ? [b[1], b[2]] : [f - 10, f + 10]; }
+  const lo = 5945 + 80 * Math.floor((c - 1) / 16); return [lo, lo + 80];
+}
+function load(list, label, lo, hi) {
+  let sum = 0, count = 0;
+  for (const a of list) {
+    const s = span(a), shared = s ? Math.min(hi, s[1]) - Math.max(lo, s[0]) : 0;
+    if (shared > 0) { sum += 10 ** ((a.smooth + 90) / 25) * shared / Math.min(hi - lo, s[1] - s[0]); count++; }
+  }
+  return {label, lo, hi, sum, count};
+}
+const rivals = (b, own) => aps.filter(a => a.band === b && a !== own && !(own && nameOf(own) && nameOf(a) === nameOf(own)));
+const loadsFor = (b, own) => b === '2.4 GHz' ? [1, 6, 11].map(c => load(rivals(b, own), String(c), 2397 + 5 * c, 2417 + 5 * c))
+  : b === '5 GHz' ? FIVE.map(f => load(rivals(b, own), ...f)) : [];
+function chAdvice(b, own) {
+  const all = loadsFor(b, own), num = l => l.label.split('\u2013')[0], least = ls => ls.reduce((p, q) => q.sum < p.sum ? q : p);
+  if (!aps.some(a => a.band === b)) return `No ${b} networks here.`;
+  if (!all.length) return '6 GHz is rarely crowded, so any channel is fine.';
+  const usable = b === '5 GHz' ? [all[0], all[5]] : all, mine = own && own.band === b && span(own);
+  if (!mine) return `Least crowded here: channel ${num(least(usable))}.`;
+  const now = load(rivals(b, own), '', ...mine), odd = b === '2.4 GHz' && ![1, 6, 11].includes(own.channel);
+  const other = usable.filter(l => odd || l.hi <= mine[0] || l.lo >= mine[1]), best = least(other);
+  return !now.count ? `Your channel (${own.channel}) is all yours. Leave it.`
+    : best.sum < now.sum * 0.6 ? `Your channel (${own.channel}) is shared with ${now.count} other network${now.count === 1 ? '' : 's'}. Channel ${num(best)} is quieter.`
+    : odd ? `Your channel (${own.channel}) overlaps the ones on both sides. Channel ${num(best)} is a better choice.`
+    : `Your channel (${own.channel}) is as good as any here. No need to change it.`;
+}
+$('cBands').innerHTML = BANDS.map(b => `<button class="btn" data-b="${b}">${b}</button>`).join('');
+$('cBands').onclick = e => { const b = e.target.closest('button'); if (b) { chBand = b.dataset.b; renderChannels(); } };
+function renderChannels() {
+  const own = ownAp(), b = chBand || (own && BANDS.includes(own.band) ? own.band : '2.4 GHz');
+  for (const x of $('cBands').children) { x.classList.toggle('on', x.dataset.b === b); x.setAttribute('aria-pressed', x.dataset.b === b); }
+  const adv = aps.length ? chAdvice(b, own) : 'Scanning…';
+  $('cAdvice').textContent = adv;
+  $('cHow').textContent = /quieter|better choice/.test(adv) ? 'Easiest: restart your router. If its channel is set to Auto, it picks a quiet one. Or open the router\'s app or settings page, find WiFi channel, and choose the number above.' : '';
+  const ls = loadsFor(b, own), top = Math.max(1, ...ls.map(l => l.sum));
+  $('cLoads').style.display = ls.length ? '' : 'none';
+  $('cLoads').innerHTML = '<h3>How busy each channel is</h3>' + ls.map(l => `<div class="load"><span>${l.label}</span><div class="meter"><b style="width:${l.sum / top * 100}%;background:var(--ink-2)"></b></div><span>${l.count ? `${l.count} network${l.count === 1 ? '' : 's'}` : 'free'}</span></div>`).join('')
+    + (b === '5 GHz' ? '<p class="fine">52–144 are shared with weather and airport radar, so routers sometimes have to jump off them.</p>' : '');
+  drawChannels(b, adv);
+}
+function drawChannels(b, adv) {
+  const el = $('cChart'), W = el.clientWidth, H = 240, dpr = devicePixelRatio || 1, g = el.getContext('2d');
+  if (!W) return;
+  el.width = W * dpr; el.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const [lo, hi, ticks, f] = b === '2.4 GHz' ? [2398, 2487, [1, 3, 6, 9, 11, 13], c => 2407 + 5 * c] : b === '5 GHz' ? [5160, 5900, [36, 52, 100, 116, 132, 149, 165], c => 5000 + 5 * c] : [5935, 7125, [1, 37, 69, 101, 133, 165, 197, 229], c => 5950 + 5 * c];
+  const base = H - 26, X = m => (m - lo) / (hi - lo) * W, Y = r => base - quality(r) / 100 * (base - 24);
+  g.font = '12px system-ui,sans-serif'; g.textAlign = 'center'; g.lineWidth = 1;
+  g.strokeStyle = 'rgba(120,255,170,.08)'; for (const v of [-40, -60, -80]) { g.beginPath(); g.moveTo(0, Y(v)); g.lineTo(W, Y(v)); g.stroke(); }
+  g.strokeStyle = 'rgba(120,255,170,.24)'; g.beginPath(); g.moveTo(0, base); g.lineTo(W, base); g.stroke();
+  g.fillStyle = '#a3c4b1'; for (const t of ticks) g.fillText(t, Math.max(10, Math.min(W - 10, X(f(t)))), H - 8);
+  const list = aps.filter(a => a.band === b && span(a)).sort((p, q) => p.connected - q.connected || p.smooth - q.smooth), taken = [];
+  for (const a of list) {
+    const [m, n] = span(a), l = X(m), r = X(n), t = Y(a.smooth), s = (r - l) * .18;
+    g.beginPath(); g.moveTo(l, base); g.bezierCurveTo(l + s, base, l + s * .6, t, l + 2 * s, t); g.lineTo(r - 2 * s, t); g.bezierCurveTo(r - s * .6, t, r - s, base, r, base);
+    g.fillStyle = a.connected ? 'rgba(92,245,154,.3)' : 'rgba(163,196,177,.1)'; g.fill();
+    g.strokeStyle = a.connected ? '#5cf59a' : 'rgba(163,196,177,.6)'; g.lineWidth = a.connected ? 2.5 : 1.25; g.stroke();
+  }
+  for (const a of [...list].reverse()) {
+    const [m, n] = span(a), name = (nameOf(a) || 'Hidden').slice(0, 18);
+    g.font = `${a.connected ? 700 : 400} 12px system-ui,sans-serif`;
+    const w = g.measureText(name).width + 8, x = Math.max(w / 2, Math.min(W - w / 2, X((m + n) / 2))), y = Y(a.smooth) - 6, box = {x: x - w / 2, y: y - 12, w, h: 16};
+    if (taken.some(k => overlap(k, box))) continue;
+    taken.push(box); g.fillStyle = a.connected ? '#5cf59a' : '#e6f5ec'; g.fillText(name, x, y);
+  }
+  el.setAttribute('aria-label', `Chart of ${list.length} networks on ${b}. ${adv}`);
+}
+addEventListener('resize', () => { if (view === 'channels') renderChannels(); });
+
+// ---------- check
+const finding = ([lv, title, text]) => `<div class="find">${icon(lv, `style="color:var(--${{good: 'strong', note: 'ink-2', warn: 'fair'}[lv]})"`)}<div><b>${esc(title)}</b><p>${esc(text)}</p></div></div>`;
+function verdict(r) {
+  const up = r.netMs != null || r.mbps != null;
+  if (!up && r.routerMs != null) return ['warn', 'The internet is down, not your WiFi', 'Your router answers but nothing beyond it does. Restart the router; if that doesn\'t help, contact your provider.'];
+  if (!up) return ['warn', 'Nothing answered', 'Neither the router nor the internet replied. Move closer to the router and try again. If you\'re next to it, restart it.'];
+  if (!r.names) return ['warn', 'Websites can\'t be found', 'You\'re online, but looking up website names fails, so pages won\'t open. Restart the router. If you use a private DNS or a VPN, turn it off and test again.'];
+  if (r.routerMs != null && (r.routerMs > 40 || r.routerLoss > .15)) return ['warn', 'Your WiFi is the slow part', 'The link between you and the router is delayed or losing data. Move closer, or look at the Rooms and Channels tabs.'];
+  if (r.netLoss > .15 || (r.netMs || 0) - (r.routerMs || 0) > 120) return ['warn', 'The internet connection is the slow part', 'The delay happens beyond your router. Moving around the house won\'t fix it.'];
+  if (r.mbps == null) return ['note', 'Connected, but the download test failed', 'Your router and the internet answer, but nothing could be downloaded. Test again. If it keeps failing, restart the router.'];
+  if (r.rssi != null && r.rssi <= -70) return ['note', 'It works, but the signal here is weak', 'Speed and calls may come and go. Measure this spot in Rooms to see how it compares.'];
+  if (r.mbps < 25) return ['note', 'It works, but downloads are slow', 'Run the test again next to the router. If it\'s still slow there, the internet connection is the limit.'];
+  if (r.routerMs == null) return ['good', 'Your internet connection looks fine', 'Your router doesn\'t answer pings, so the WiFi part couldn\'t be tested on its own.'];
+  return ['good', 'WiFi and internet both look fine', 'Quick answers from your router and from the internet.'];
+}
+async function download() {
+  const stop = new AbortController(), kill = setTimeout(() => stop.abort(), 12000);
+  let bytes = 0, t0 = 0, secs = 0;
+  try {
+    const rd = (await fetch('https://speed.cloudflare.com/__down?bytes=25000000', {cache: 'no-store', signal: stop.signal})).body.getReader();
+    t0 = performance.now();
+    while (secs < 6) { const {done, value} = await rd.read(); secs = (performance.now() - t0) / 1000; if (done) break; bytes += value.length; }
+    stop.abort();
+  } catch (e) { /* whatever arrived before it broke still counts */ }
+  clearTimeout(kill);
+  return bytes > 1e5 && secs > 0 ? bytes * 8 / secs / 1e6 : null;
+}
+$('kGo').onclick = async () => {
+  const out = $('kOut'), busy = t => out.innerHTML = `<p style="margin-top:12px;color:var(--ink)">${t}</p>`;
+  $('kGo').disabled = true; busy('Asking your router and the internet…');
+  try {
+    const r = await (await fetch('/api/check', {method: 'POST'})).json();
+    busy('Measuring download speed…');
+    r.mbps = r.demo ? 84 : r.netMs == null ? null : await download();
+    r.names = r.names || r.mbps != null;
+    const o = ownAp(); r.rssi = o ? o.rssi : null;
+    const ms = (v, l) => v == null ? 'no answer' : `${Math.max(1, Math.round(v))} ms${l > .05 ? `, ${Math.round(l * 100)}% lost` : ''}`;
+    out.innerHTML = finding(verdict(r)) + [['Router delay', ms(r.routerMs, r.routerLoss)], ['Internet delay', ms(r.netMs, r.netLoss)],
+      ['Download', r.mbps == null ? 'couldn\'t measure' : `about ${r.mbps < 10 ? r.mbps.toFixed(1) : Math.round(r.mbps)} Mbps`],
+      ...(o ? [['Signal here', `${qualWord(o.rssi)}, ${dbm(o.rssi)} dBm`]] : [])].map(([k, v]) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`).join('');
+  } catch (e) { busy('The test stopped unexpectedly. Is the radar still running in its window?'); }
+  $('kGo').disabled = false; $('kGo').textContent = 'Test again';
+};
+function safety(own) {
+  const f = [], sec = a => (a.security || '').trim(), open = a => /^(open|none|--)$/i.test(sec(a));
+  if (!own) f.push(['note', 'Not connected to WiFi', 'Connect to your network to check it.']);
+  else {
+    const s = sec(own);
+    f.push(!s ? ['note', 'Security not known', 'This computer didn\'t say how the network is protected.']
+      : open(own) ? ['warn', 'This network has no password', 'Fine for browsing in most apps, but anyone can join. If it\'s your own router, set a password (WPA2 or WPA3).']
+      : /WEP/i.test(s) ? ['warn', 'Very old security (WEP)', 'WEP can be broken in minutes. Switch the router to WPA2 or WPA3.']
+      : /WPA3/i.test(s) ? ['good', `Protected with ${s}`, 'This is modern, strong security.']
+      : /WPA2/i.test(s) ? ['good', `Protected with ${s}`, 'Safe with a long password. If your router offers WPA3, it\'s stronger.']
+      : /WPA/i.test(s) ? ['warn', 'Old security (WPA)', 'Switch the router to WPA2 or WPA3.'] : ['note', `Security: ${s}`, 'This isn\'t a type the app recognises.']);
+    if (nameOf(own) && s && !open(own) && aps.some(a => a !== own && nameOf(a) === nameOf(own) && open(a)))
+      f.push(['warn', 'A copy of your network has no password', `Another access point is called \u201c${nameOf(own)}\u201d but is open. Usually that's an extender without a password. If you don't have one, don't join it: it could be an imitation.`]);
+  }
+  const n = aps.filter(a => a !== own && open(a)).length;
+  if (n) f.push(['note', `${n} open network${n === 1 ? '' : 's'} nearby`, 'That\'s common. If you join one, avoid pages without a lock in the address bar.']);
+  return f;
+}
+function renderSafety() {
+  $('kSafe').innerHTML = '<h2>Is this network protected?</h2>' + safety(ownAp()).map(finding).join('')
+    + '<p class="fine">Based on what the networks announce about themselves. It can\'t check your password or your router\'s software.</p>';
+}
+renderRooms();
+go(location.hash.slice(1));
+poll();
 </script>
 </body>
 </html>
