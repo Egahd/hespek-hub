@@ -1,0 +1,33 @@
+name: Mac probe (temporary)
+on:
+  push:
+    branches: [ccr-a90eb67b-hgowvz]
+    paths: [".github/workflows/mac-probe.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: macos-15-intel
+    timeout-minutes: 5
+    steps:
+      - run: |
+          cat > p.js <<'JS'
+          ObjC.import('CoreWLAN');
+          var o = [];
+          function t(name, f) { try { o.push(name + ' = ' + f()); } catch (e) { o.push(name + ' ! ' + e); } }
+          var i = $.CWWiFiClient.sharedWiFiClient.interface, b = $.CWInterface.alloc.init, e0 = $.CWInterface.interfaceWithName('en0');
+          t('iface nil', () => i.isNil());
+          t('iface js', () => i.js);
+          t('names', () => JSON.stringify(ObjC.deepUnwrap($.CWWiFiClient.interfaceNames)));
+          t('bare nil', () => b.isNil());
+          t('en0 nil', () => e0.isNil());
+          for (const [n, x] of [['iface', i], ['bare', b], ['en0', e0]])
+            for (const m of ['scanForNetworksWithNameError', 'scanForNetworksWithNameIncludeHiddenError', 'scanForNetworksWithSSIDError', 'cachedScanResults', 'rssiValue'])
+              t(n + '.' + m, () => typeof x[m]);
+          for (const m of ['scanForNetworksWithName:error:', 'scanForNetworksWithName:includeHidden:error:', 'cachedScanResults'])
+            t('responds ' + m, () => $.CWInterface.instancesRespondToSelector(m));
+          t('call bare', () => { var r = Ref(), s = b.scanForNetworksWithNameError($(), r); return s.isNil() + ' / ' + (r[0] ? ObjC.unwrap(r[0].localizedDescription) : 'no error'); });
+          t('call bare nulls', () => b.scanForNetworksWithNameError(null, null).isNil());
+          o.join('\n');
+          JS
+          osascript -l JavaScript p.js
