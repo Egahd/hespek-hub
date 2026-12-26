@@ -40,3 +40,11 @@ the sweep stops and nothing blinks.
 
 ## Voice
 Plain, second person, short. Numbers carry units. Say what to do next.
+
+## Tabs (Walk, Rooms, Channels, Check)
+- The person has a problem ("bad in the bedroom"), not a tab in mind: the first card offers "Bad in one room" and "Slow everywhere".
+- The worst result is the most important one. No connection is a recorded result (cross, "No signal"), never an error.
+- Lead with one plain sentence that says what to do. Numbers and charts come after it.
+- Signal steps are the same everywhere: good above -60, fair above -70, weak below. On maps they differ in shape too: circle, square, triangle, cross.
+- Never claim more than was measured: the router circle is at least 2.5 m, and a check that couldn't finish is not "fine".
+- Replacing or deleting something the person made asks first. Interrupted work is saved and can be resumed.

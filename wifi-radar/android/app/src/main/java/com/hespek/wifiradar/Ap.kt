@@ -11,6 +11,17 @@ class Ap(val bssid: String) {
     var smooth = -100.0
     var freq = 0
     var security = ""
+    var width = 20           // MHz the network occupies
+    var center = 0           // MHz, middle of what it occupies
+        get() = if (field > 0) field else freq
+    var wps = false
+
+    /** From a ScanResult: [kind] is its CHANNEL_WIDTH_* constant, the others its centre frequencies. */
+    fun setSpan(kind: Int, center0: Int, center1: Int) {
+        width = when (kind) { 1 -> 40; 2, 4 -> 80; 3 -> 160; 5 -> 320; else -> 20 }
+        // 160 MHz routers may report the middle of the first 80 MHz half as center0 and the whole as center1
+        center = when { kind == 0 -> freq; kind == 3 && center1 > 0 -> center1; center0 > 0 -> center0; else -> freq }
+    }
     var connected = false
     var lastScanTs = 0L      // ScanResult.timestamp (µs since boot) of the newest result merged
     var lastSeen = 0L        // elapsedRealtime ms
@@ -61,9 +72,12 @@ fun freqToChannel(f: Int): Int? = when {
 /** 0..100 signal quality for -95..-30 dBm. */
 fun quality(rssi: Double): Int = ((rssi + 95) * 100 / 65).toInt().coerceIn(0, 100)
 
+/** Stands in for a signal level where the phone had no connection at all. */
+const val NO_SIGNAL = -100.0
+
 fun signalColor(rssi: Double): Int = when {
     rssi > -60 -> 0xFF5CF59A.toInt()
-    rssi > -75 -> 0xFFFFCF5A.toInt()
+    rssi > -70 -> 0xFFFFCF5A.toInt()      // same steps as qualityWord
     else -> 0xFFFF7A66.toInt()
 }
 

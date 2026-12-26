@@ -2,6 +2,10 @@ package com.hespek.wifiradar
 
 import android.Manifest
 import android.app.Activity
+import android.view.inputmethod.InputMethodManager
+import android.view.accessibility.AccessibilityNodeInfo
+import android.util.TypedValue
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
@@ -80,6 +84,14 @@ class MainActivity : Activity(), SensorEventListener {
     private var alignValue: Int? = null    // connected RSSI when they arrived, to spot the next fresh reading
     private var lastHeadingUi = 0L
 
+    // tabs
+    private var tab = 0
+    private val pages by lazy { listOf(R.id.pageRadar, R.id.pageWalk, R.id.pageRooms, R.id.pageChannels, R.id.pageCheck).map { findViewById<LinearLayout>(it) } }
+    internal lateinit var walk: WalkPage
+    internal lateinit var rooms: RoomsPage
+    private lateinit var channels: ChannelsPage
+    internal lateinit var checks: CheckPage
+
     private lateinit var status: TextView
     private lateinit var banner: TextView
     private lateinit var radar: RadarView
@@ -144,7 +156,7 @@ class MainActivity : Activity(), SensorEventListener {
         sweepDone.setOnClickListener { if (sweepActive) finishSweep() else startSweep() }
         findViewById<Button>(R.id.sweepCancel).setOnClickListener { closeSweep() }
         setupUpdates()
-
+        setupTabs()
         applyInsets()
 
         findViewById<TextView>(R.id.legend).text = legendText()
@@ -169,9 +181,74 @@ class MainActivity : Activity(), SensorEventListener {
         tBar.progressBackgroundTintList = ColorStateList.valueOf(getColor(R.color.well))
     }
 
+    private fun setupTabs() {
+        walk = WalkPage(this, pages[1], rotationSensor != null && sensors?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null) { on ->
+            val acc = sensors?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+            if (on) sensors?.registerListener(this, acc, SensorManager.SENSOR_DELAY_GAME) else sensors?.unregisterListener(this, acc)
+        }
+        rooms = RoomsPage(this, pages[2], ::report)
+        channels = ChannelsPage(this, pages[3])
+        checks = CheckPage(this, pages[4])
+        val bar = findViewById<LinearLayout>(R.id.tabs)
+        listOf("Radar" to R.drawable.ic_tab_radar, "Walk" to R.drawable.ic_tab_walk, "Rooms" to R.drawable.ic_tab_rooms,
+            "Channels" to R.drawable.ic_tab_channels, "Check" to R.drawable.ic_tab_check).forEachIndexed { i, (name, icon) ->
+            bar.addView(TextView(this).apply {
+                text = name; setTextSize(TypedValue.COMPLEX_UNIT_PX, minOf(12 * resources.configuration.fontScale, 16f) * dp); gravity = Gravity.CENTER; maxLines = 1
+                setCompoundDrawablesRelativeWithIntrinsicBounds(0, icon, 0, 0); compoundDrawablePadding = (2 * dp).toInt()
+                setPadding(0, (8 * dp).toInt(), 0, (8 * dp).toInt())
+                isClickable = true; isFocusable = true
+                setOnClickListener { showTab(i) }
+                accessibilityDelegate = object : View.AccessibilityDelegate() {
+                    override fun onInitializeAccessibilityNodeInfo(v: View, info: AccessibilityNodeInfo) {
+                        super.onInitializeAccessibilityNodeInfo(v, info)
+                        info.extras.putCharSequence("AccessibilityNodeInfo.roleDescription", "Tab ${i + 1} of 5")
+                    }
+                }
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        // people arrive with a problem, not a tab in mind
+        findViewById<LinearLayout>(R.id.idle).apply {
+            addView(TextView(context).apply { text = "Having trouble?"; textSize = 14f; setTextColor(getColor(R.color.dim)) },
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = (14 * dp).toInt() })
+            val row = LinearLayout(context)
+            listOf("Bad in one room" to 2, "Slow everywhere" to 4).forEachIndexed { n, (words, to) ->
+                row.addView(Button(context).apply {
+                    text = words; isAllCaps = false; textSize = 14f; stateListAnimator = null; minHeight = (48 * dp).toInt()
+                    setBackgroundResource(R.drawable.btn); setTextColor(getColor(R.color.ink)); setOnClickListener { showTab(to) }
+                }, LinearLayout.LayoutParams(0, -2, 1f).apply { if (n == 0) marginEnd = (8 * dp).toInt() })
+            }
+            addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (6 * dp).toInt() })
+        }
+        showTab(0)
+    }
+
+    internal fun showTab(i: Int) {
+        tab = i
+        currentFocus?.let { (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(it.windowToken, 0); it.clearFocus() }
+        pages.forEachIndexed { n, p -> p.visibility = if (n == i) View.VISIBLE else View.GONE }
+        val bar = findViewById<LinearLayout>(R.id.tabs)
+        for (n in 0 until bar.childCount) (bar.getChildAt(n) as TextView).apply {
+            val c = getColor(if (n == i) R.color.phos else R.color.dim)
+            isSelected = n == i; setTextColor(c); compoundDrawableTintList = ColorStateList.valueOf(c)
+        }
+        findViewById<ScrollView>(R.id.scroll).scrollTo(0, 0)
+        render()
+    }
+
+    @Deprecated("Deprecated in Java")
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() { if (tab != 0) showTab(0) else super.onBackPressed() }
+
+    /** Plain-text summary for the Share button. */
+    private fun report() = buildString {
+        appendLine("WiFi results")
+        rooms.rooms.forEach { r -> appendLine("${r.name}: " + if (r.dead) "no connection" else "${qualityWord(r.avg)}, ${r.avg.roundToInt()} dBm on ${r.band}") }
+        checks.last?.let { r -> appendLine(); appendLine(NetCheck.verdict(r).title); checks.lines(r).forEach { (k, v) -> appendLine("$k: $v") } }
+    }.trim()
+
     override fun onResume() {
         super.onResume()
-        if (hasPermissions()) startScanning() else requestPermissions(neededPermissions(), REQ)
+        if (hasPermissions()) startScanning() else needPermission()
         rotationSensor?.let { sensors?.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
         Updater.lastError(this)?.let { err ->
             if (update != null && !installing) updStatus("Last install didn't finish: $err", browser = true)
@@ -185,6 +262,8 @@ class MainActivity : Activity(), SensorEventListener {
         ui.removeCallbacks(tick)
         ui.removeCallbacks(beep)
         ui.removeCallbacks(sweepTick)
+        walk.pause()
+        rooms.cancel()
         sensors?.unregisterListener(this)
     }
 
@@ -195,14 +274,30 @@ class MainActivity : Activity(), SensorEventListener {
 
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
         if (code != REQ) return
-        if (hasPermissions()) startScanning()
-        else showBanner(
-            "WiFi Radar needs Location / Nearby devices permission. Android only shares WiFi scan " +
-                "results with apps that have it. Nothing leaves your phone.\n\nTap here to open settings."
-        ) {
+        if (hasPermissions()) startScanning() else needPermission()
+    }
+
+    private var askedPermission = false
+
+    /**
+     * Explain first, ask once per launch, then only show the banner. Asking on every onResume
+     * would loop: a permanently denied request closes at once and resumes the activity again.
+     */
+    private fun needPermission() {
+        setProblem("Allow Location first, so Android lets the app see WiFi. Tap the message at the top.")
+        showBanner("WiFi Radar can't see any networks yet. In Permissions, allow Location with \u201cUse precise location\u201d on" +
+            (if (Build.VERSION.SDK_INT >= 33) ", and Nearby devices" else "") + ".\n\nTap here to open settings.") {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
         }
+        if (askedPermission) return
+        askedPermission = true
+        AlertDialog.Builder(this).setTitle("Let WiFi Radar see your WiFi")
+            .setMessage("Android treats nearby WiFi as location information, so it will ask for Location. Choose Precise. The networks it finds stay on your phone.")
+            .setPositiveButton("Continue") { _, _ -> requestPermissions(neededPermissions(), REQ) }
+            .setNegativeButton("Not now", null).show()
     }
+
+    private fun setProblem(s: String?) { listOf(walk, rooms, channels, checks).forEach { it.problem = s } }
 
     private fun neededPermissions(): Array<String> {
         val p = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -216,18 +311,21 @@ class MainActivity : Activity(), SensorEventListener {
 
     private fun applyInsets() {
         val root = findViewById<View>(R.id.root)
+        val shell = findViewById<View>(R.id.shell)
+        val bar = findViewById<View>(R.id.tabs)
         val pad = (16 * dp).toInt()
-        root.setOnApplyWindowInsetsListener { v, insets ->
+        shell.setOnApplyWindowInsetsListener { _, insets ->
             val top: Int; val bottom: Int; val left: Int; val right: Int
             if (Build.VERSION.SDK_INT >= 30) {
                 val i = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-                top = i.top; bottom = i.bottom; left = i.left; right = i.right
+                top = i.top; bottom = maxOf(i.bottom, insets.getInsets(WindowInsets.Type.ime()).bottom); left = i.left; right = i.right
             } else {
                 @Suppress("DEPRECATION")
                 run { top = insets.systemWindowInsetTop; bottom = insets.systemWindowInsetBottom
                       left = insets.systemWindowInsetLeft; right = insets.systemWindowInsetRight }
             }
-            v.setPadding(pad + left, pad + top, pad + right, pad + bottom)
+            root.setPadding(pad + left, pad + top, pad + right, pad)
+            bar.setPadding(left, 0, right, bottom)
             insets
         }
     }
@@ -269,6 +367,8 @@ class MainActivity : Activity(), SensorEventListener {
                 ap.ssid = (r.SSID ?: "").removeSurrounding("\"")
                 ap.freq = r.frequency
                 ap.security = securityOf(r.capabilities ?: "")
+                ap.wps = "WPS" in (r.capabilities ?: "")
+                ap.setSpan(r.channelWidth, r.centerFreq0, r.centerFreq1)
                 ap.add(r.level, now)
                 fresh = true
             }
@@ -281,12 +381,18 @@ class MainActivity : Activity(), SensorEventListener {
         val info = wifi.connectionInfo
         val cb = info?.bssid?.lowercase(Locale.ROOT)
         if (info != null && cb != null && cb != "02:00:00:00:00:00" && info.rssi > -127) {
-            aps[cb]?.let { it.connected = true; it.add(info.rssi, now) }
+            // after switching to another router, don't wait up to 31 s for a scan to list it
+            val ap = aps.getOrPut(cb) { Ap(cb) }
+            if (ap.freq == 0) ap.freq = info.frequency.coerceAtLeast(0)
+            if (ap.ssid.isEmpty()) ap.ssid = info.ssid.orEmpty().takeIf { it.startsWith("\"") }.orEmpty().removeSurrounding("\"")
+            ap.connected = true; ap.add(info.rssi, now)
         }
 
         aps.values.removeAll { now - it.lastSeen > 120_000 }
         updateBanner()
         render()
+        walk.onTick(now)
+        rooms.onTick()
     }
 
     /** Is Android's 4-scans-per-2-minutes limit active for this app? */
@@ -335,6 +441,11 @@ class MainActivity : Activity(), SensorEventListener {
             }
             else -> banner.visibility = View.GONE
         }
+        setProblem(when {
+            !locationOn() -> "Turn on Location first. Android hides WiFi details while it's off."
+            !wifi.isWifiEnabled -> "Turn on WiFi first."
+            else -> null
+        })
     }
 
     private fun showBanner(msg: String, onTap: (() -> Unit)? = null) {
@@ -358,6 +469,11 @@ class MainActivity : Activity(), SensorEventListener {
         renderIdle()
         renderTrack()
         updateSweepText()
+        val own = aps.values.firstOrNull { it.connected }
+        walk.render(aps.values, own)
+        rooms.render(aps.values, own)
+        if (tab == 3) channels.render(aps.values, own)
+        if (tab == 4) checks.render(aps.values, own)
     }
 
     private fun renderList(shown: List<Ap>) {
@@ -473,8 +589,6 @@ class MainActivity : Activity(), SensorEventListener {
         findViewById<View>(R.id.iTrack).visibility = if (c != null) View.VISIBLE else View.GONE
     }
 
-    private fun dbm(r: Int) = r.toString().replace("-", "\u2212")
-
     private fun bars(rssi: Double): CharSequence {
         val s = SpannableString("▂▄▆█")
         val n = (quality(rssi) + 24) / 25
@@ -506,6 +620,7 @@ class MainActivity : Activity(), SensorEventListener {
     // ------------------------------------------------------------ compass
 
     override fun onSensorChanged(e: SensorEvent) {
+        if (e.sensor.type == Sensor.TYPE_ACCELEROMETER) return walk.onAccel(e.values[0], e.values[1], e.values[2], e.timestamp / 1_000_000)
         if (e.sensor.type != Sensor.TYPE_ROTATION_VECTOR) return
         SensorManager.getRotationMatrixFromVector(rotM, e.values)
         headingFromRotation(rotM)?.let { onHeading(it) }
@@ -520,6 +635,7 @@ class MainActivity : Activity(), SensorEventListener {
         val h = ((Math.toDegrees(atan2(hy, hx)).toFloat() % 360f) + 360f) % 360f
         heading = h
         sweepView.heading = h
+        walk.onHeading(h)
         if (aps.values.any { it.bearing != null }) radar.heading = h
         sweepView.invalidate()
         val now = SystemClock.uptimeMillis()

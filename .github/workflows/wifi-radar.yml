@@ -50,7 +50,7 @@ jobs:
           ./gradlew --no-daemon testDebugUnitTest assembleRelease
           cp app/build/outputs/apk/release/app-release.apk WiFiRadar.apk
           NOTES=$(git log -1 --pretty=%s)
-          python3 -c 'import json,os,sys; c=int(os.environ["RADAR_VERSION_CODE"]); json.dump({"versionCode": c, "versionName": "1.3.%d" % c, "notes": sys.argv[1]}, open("version.json","w"))' "$NOTES"
+          python3 -c 'import json,os,sys; c=int(os.environ["RADAR_VERSION_CODE"]); json.dump({"versionCode": c, "versionName": "1.4.%d" % c, "notes": sys.argv[1]}, open("version.json","w"))' "$NOTES"
           cat version.json
       - uses: actions/upload-artifact@v4
         with:

@@ -6,19 +6,27 @@ A native Android app that shows nearby WiFi networks on a live radar, with a **T
 
 1. On your phone, open https://github.com/Egahd/hespek-hub/releases/download/wifi-radar-latest/WiFiRadar.apk to download the latest build.
 2. Open it. Android will ask to allow installs from your browser or file app; allow it once.
-3. Open **WiFi Radar** and allow **Location** (and **Nearby devices** on Android 13+). Android only gives WiFi scan results to apps with this permission. Scan results never leave your phone; the internet is only used to check for app updates.
+3. Open **WiFi Radar** and allow **Location** (and **Nearby devices** on Android 13+). Android only gives WiFi scan results to apps with this permission. Scan results never leave your phone; the internet is only used for app updates and for the connection test you start yourself.
 4. Make sure **Location** is switched on in quick settings.
 
 Works on Android 8.0 and newer.
 
+## The tabs
+
+- **Radar:** the networks around you, tracking and the direction finder.
+- **Walk:** draws your path from your steps and the compass, coloured by signal, and circles where the router probably is. Tap **I'm in…** to name rooms. Spots without WiFi are marked with a cross. It's a sketch for one floor, not a floor plan. The walk is saved, and pauses if you leave the app.
+- **Rooms:** measure each room for 12 seconds and compare them. Dead spots are saved too. Measure again after moving the router to see if it helped.
+- **Channels:** who shares your router's channel, and whether a quieter one is worth switching to.
+- **Check:** "is it the WiFi or the internet?" Tests your router and 1.1.1.1 and downloads up to 25 MB from speed.cloudflare.com over WiFi, only when you tap the button. Also says how your network is protected.
+
 ## Tips
 
-- **The network you're connected to updates live every second.** It has a white ring on the radar and "CONNECTED" in the list. It's the best one to track.
+- **The network you're connected to updates live every second.** It has a white ring on the radar and "Connected" in the list. It's the best one to track.
 - **Other networks update every ~30 s**, evenly spaced, because Android lets an app scan only 4 times every 2 minutes. Turn that limit off and they update every 10 s, or **every 2.5 s while you're tracking or sweeping one**:
   1. Settings › About phone › tap **Build number** 7 times (this unlocks Developer options).
   2. Settings › System › **Developer options** › turn **Wi-Fi scan throttling** OFF.
 - Distance is estimated from signal strength. Walls and people make it rough.
-- **🧭 Find direction.** Tap a network, then *Find direction*. Hold the phone flat in front of your chest and turn slowly in a full circle (about 30 s). Your body blocks WiFi, so the signal peaks when you face the router. The app builds a "signal flower", then shows an arrow ("↻ Turn right 40°") and places that network at its real direction on the radar, which now turns with your compass. Works best on the network you're connected to (live readings) or with scan throttling off. Sweep again after you move a few metres.
+- **Find direction.** Tap a network, then *Find direction*. Hold the phone flat in front of your chest and turn slowly in a full circle (about 30 s). Your body blocks WiFi, so the signal peaks when you face the router. The app builds a "signal flower", then shows an arrow ("↻ Turn right 40°") and places that network at its real direction on the radar, which now turns with your compass. Works best on the network you're connected to (live readings) or with scan throttling off. Sweep again after you move a few metres.
 - Networks you haven't swept are shown at placeholder positions; only swept ones (with a beam line) are at their real direction.
 
 ## Updates (over the air)

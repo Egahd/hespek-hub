@@ -1,0 +1,309 @@
+package com.hespek.wifiradar
+
+import android.Manifest
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.hardware.Sensor
+import android.hardware.SensorManager
+import android.location.LocationManager
+import android.net.wifi.ScanResult
+import android.net.wifi.WifiManager
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+import org.robolectric.shadows.ShadowSensor
+import org.robolectric.shadows.ShadowWifiInfo
+import java.io.File
+import java.util.concurrent.TimeUnit
+import kotlin.math.PI
+import kotlin.math.hypot
+import kotlin.math.log10
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.random.Random
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w400dp-h860dp-xxhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class FeaturesTest {
+    private fun ap(ssid: String, bssid: String, freq: Int, level: Int, sec: String = "WPA2", on: Boolean = false) =
+        Ap(bssid).apply { this.ssid = ssid; this.freq = freq; security = sec; connected = on; add(level, 0) }
+
+    // ---- walk map
+    private fun level(x: Double, y: Double, rx: Double, ry: Double, rnd: Random) =
+        (-42 - 30 * log10(maxOf(1.0, hypot(x - rx, y - ry))) + rnd.nextDouble(-4.0, 4.0)).roundToInt()
+
+    private fun walk(legs: List<Pair<Float, Int>>, rx: Double, ry: Double, seed: Int) = WalkMap().apply {
+        val rnd = Random(seed); var n = 0
+        for ((h, count) in legs) repeat(count) { step(h); if (n++ % 4 == 0) sample(level(here.x, here.y, rx, ry, rnd)) }
+    }
+
+    @Test fun loopFindsTheRouter() {
+        var shown = 0
+        for ((rx, ry) in listOf(6.0 to 3.0, -3.0 to 8.0, 2.0 to 2.0)) for (seed in 1..10) {
+            val m = walk(listOf(0f to 14, 90f to 14, 180f to 14, 270f to 14), rx, ry, seed)
+            val f = m.verdict().first ?: continue
+            shown++
+            val err = hypot(f.x - rx, f.y - ry)
+            assertTrue("router $rx,$ry seed $seed: off by $err, claimed ${f.radius}", err <= 2 * f.radius + 0.5)
+        }
+        println("WALK shown $shown of 30")
+        assertTrue("shown $shown of 30", shown >= 20)
+    }
+
+    @Test fun straightLineAdmitsItCannotTell() {
+        for (seed in 1..10) {
+            val (fix, words) = walk(listOf(0f to 30), 7.0, 9.0, seed).verdict()
+            assertNull("seed $seed", fix); assertFalse(words, "haven't crossed" in words)
+        }
+    }
+
+    @Test fun countsStepsNotStandingStill() {
+        val rnd = Random(4)
+        fun steps(amp: Double, hz: Double): Int {
+            val d = StepDetector(); var n = 0
+            for (i in 0 until 50 * 20) {                       // 20 s at 50 Hz
+                val t = i / 50.0
+                val z = 9.81 + amp * sin(2 * PI * hz * t) + rnd.nextDouble(-0.3, 0.3)
+                if (d.add(0.2f, 0.4f, z.toFloat(), (t * 1000).toLong())) n++
+            }
+            return n
+        }
+        assertTrue(steps(2.5, 1.8) in 32..38)                  // 36 real steps
+        assertTrue(steps(1.8, 1.4) in 25..30)                  // slow: 28
+        assertEquals(0, steps(0.0, 1.0))
+    }
+
+    // ---- rooms
+    @Test fun roomsRememberTheOldReadingAndGiveAdvice() {
+        var r = Rooms.add(emptyList(), "Kitchen", "Home", "5 GHz", -78.0, 1)
+        r = Rooms.add(r, "Lounge", "Home", "5 GHz", -48.0, 2)
+        assertTrue(Rooms.advice(r)!!.startsWith("Kitchen is the weakest"))
+        r = Rooms.add(r, "kitchen", "Home", "5 GHz", -62.0, 3)
+        assertEquals(2, r.size)
+        assertEquals(-78.0, r.first { it.name == "kitchen" }.prev!!, 0.0)
+        assertTrue(Rooms.advice(r)!!.contains("good enough everywhere"))
+        assertEquals("16 dB better than before", Rooms.change(r.first { it.name == "kitchen" }))
+        assertEquals(r.map { it.name to it.avg }, Rooms.parse(Rooms.toJson(r)).map { it.name to it.avg })
+        assertTrue(Rooms.parse("broken").isEmpty())
+    }
+
+    @Test fun deadRoomIsTheWorstResultNotAnError() {
+        var r = Rooms.add(emptyList(), "Lounge", "Home", "5 GHz", -48.0, 1)
+        r = Rooms.add(r, "Bedroom", "Home", "", NO_SIGNAL, 2)
+        assertTrue(Rooms.advice(r)!!, Rooms.advice(r)!!.startsWith("Bedroom has no connection"))
+        // after moving the router: better, and the untouched room is flagged as older
+        r = Rooms.add(r, "Bedroom", "Home", "2.4 GHz", -66.0, 3_600_000)
+        assertTrue(Rooms.change(r.last())!!.startsWith("Better"))
+        assertTrue(Rooms.outdated(r.first(), r)); assertFalse(Rooms.outdated(r.last(), r))
+        // a different band isn't a like-for-like comparison
+        r = Rooms.add(r, "Lounge", "Home", "2.4 GHz", -40.0, 3_600_001)
+        assertTrue(Rooms.change(r.first())!!.contains("not a like-for-like"))
+    }
+
+    @Test fun walkKeepsDeadSpotsRoomsAndMeshReadings() {
+        val m = WalkMap().apply { ssid = "Home" }
+        m.label("Lounge"); repeat(6) { m.step(0f); m.sample(-50, "a") }
+        m.label("Hall"); m.label("Bedroom")                      // tapped the wrong room, then the right one
+        repeat(4) { m.step(0f); m.sample(-72, "b") }; repeat(8) { m.step(0f); m.sample(null) }
+        assertEquals(2, m.accessPoints)
+        assertEquals("Weakest: Bedroom (no usable signal). Strongest: Lounge.", m.roomSummary())
+        val c = WalkMap.parse(m.toJson())!!
+        assertEquals(m.toJson(), c.toJson()); assertEquals(18, c.steps); assertNull(c.samples.last().rssi)
+        assertNull(WalkMap.parse("broken")); assertNull(WalkMap.parse(null))
+    }
+
+    // ---- channels
+    @Test fun channelAdvice() {
+        val own = ap("Home", "a", 2437, -50, on = true)
+        val busy = listOf(own, ap("N1", "b", 2437, -55), ap("N2", "c", 2437, -60), ap("N3", "d", 2412, -85))
+        assertTrue(Channels.advice(busy, "2.4 GHz", own).contains("Channel 11 is quieter"))
+        assertTrue(Channels.advice(listOf(own), "2.4 GHz", own).contains("all yours"))
+        // your own mesh/extender with the same name isn't a rival
+        assertTrue(Channels.advice(listOf(own, ap("Home", "e", 2437, -50)), "2.4 GHz", own).contains("all yours"))
+        // a 160 MHz router is never told to move to a channel it already covers
+        val big = ap("Home", "g", 5180, -50, on = true).apply { setSpan(3, 5210, 5250) }
+        val near = ap("N", "h", 5260, -45).apply { setSpan(2, 5290, 0) }
+        val far = ap("F", "i", 5745, -40).apply { setSpan(2, 5775, 0) }
+        assertFalse(Channels.advice(listOf(big, near, far), "5 GHz", big).contains("Channel 36"))
+        assertTrue(Channels.advice(listOf(big, near), "5 GHz", big).contains("Channel 149 is quieter"))
+        // an 80 MHz network on 36 occupies the whole 36-48 block
+        val wide = ap("W", "f", 5180, -50).apply { setSpan(2, 5210, 0) }
+        assertEquals(1, Channels.loads(listOf(wide), "5 GHz", null).first().count)
+        assertEquals(5170..5250, (wide.center - wide.width / 2)..(wide.center + wide.width / 2))
+        assertTrue(Channels.advice(listOf(wide), "5 GHz", null).contains("149"))
+    }
+
+    // ---- checks
+    @Test fun safetyFindings() {
+        val own = ap("Home", "a", 2437, -50, on = true)
+        assertEquals(Level.GOOD, Safety.check(listOf(own), own).first().level)
+        val fake = ap("Home", "b", 2412, -60, "Open")
+        assertTrue(Safety.check(listOf(own, fake), own).any { it.level == Level.WARN && "copy" in it.title })
+        val open = ap("Cafe", "c", 2437, -50, "Open", true)
+        assertEquals(Level.WARN, Safety.check(listOf(open), open).first().level)
+        assertFalse(Safety.check(listOf(open), open).any { "nearby" in it.title })
+    }
+
+    @Test fun connectionVerdicts() {
+        fun v(gw: Double?, gl: Double, net: Double?, nl: Double, mb: Double?, names: Boolean = true, rssi: Int = -50) =
+            NetCheck.verdict(NetResult(gw, gl, net, nl, mb, 0, names, rssi)).title
+        assertTrue(v(4.0, 0.0, 15.0, 0.0, null, names = false).contains("Websites can't be found"))
+        assertTrue(v(4.0, 0.0, 15.0, 0.0, null).contains("download test failed"))
+        assertTrue(v(4.0, 0.0, 15.0, 0.0, 90.0, rssi = -78).contains("signal here is weak"))
+        assertTrue(v(4.0, 0.0, null, 1.0, null).contains("internet is down"))
+        assertTrue(v(90.0, 0.0, 120.0, 0.0, 20.0).contains("Your WiFi is the slow part"))
+        assertTrue(v(4.0, 0.0, 300.0, 0.0, 20.0).contains("internet connection is the slow part"))
+        assertTrue(v(4.0, 0.0, 15.0, 0.0, 90.0).contains("both look fine"))
+        assertTrue(v(null, 1.0, 15.0, 0.0, 90.0).contains("looks fine"))
+        assertEquals(listOf(3.21, 12.0), NetCheck.parsePing("64 bytes from 10.0.0.1: icmp_seq=1 ttl=64 time=3.21 ms\n64 bytes: time=12.0 ms\nrtt min/avg/max/mdev = 1/2/3/4 ms"))
+    }
+
+    // ---- on screen
+    private fun texts(v: View): String = when (v) {
+        is TextView -> v.text.toString() + "\n"
+        is ViewGroup -> (0 until v.childCount).joinToString("") { texts(v.getChildAt(it)) }
+        else -> ""
+    }
+
+    @Test fun everyTabWorks() {
+        val app = RuntimeEnvironment.getApplication()
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.NEARBY_WIFI_DEVICES)
+        shadowOf(app.getSystemService(Context.LOCATION_SERVICE) as LocationManager).setLocationEnabled(true)
+        shadowOf(app.getSystemService(Context.SENSOR_SERVICE) as SensorManager).apply {
+            addSensor(ShadowSensor.newInstance(Sensor.TYPE_ROTATION_VECTOR)); addSensor(ShadowSensor.newInstance(Sensor.TYPE_ACCELEROMETER))
+        }
+        val wifi = app.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        @Suppress("DEPRECATION") wifi.isWifiEnabled = true
+        @Suppress("DEPRECATION")
+        fun res(s: String, b: String, l: Int, f: Int, c: String) = ScanResult().apply { SSID = s; BSSID = b; level = l; frequency = f; capabilities = c; timestamp = SystemClock.elapsedRealtime() * 1000 }
+        fun scan() = shadowOf(wifi).setScanResults(listOf(
+            res("HomeNet", "aa:bb:cc:00:00:02", -52, 2437, "[RSN-PSK-CCMP][ESS][WPS]"), res("HomeNet", "aa:bb:cc:00:00:03", -63, 5180, "[RSN-PSK-CCMP][ESS]"),
+            res("TP-Link_8A2C", "10:20:30:40:50:60", -57, 2437, "[WPA2-PSK-CCMP][ESS]"), res("Vodafone-7F21", "10:20:30:40:50:61", -66, 2437, "[WPA2-PSK-CCMP][ESS]"),
+            res("Neighbour", "10:20:30:40:50:62", -74, 2412, "[RSN-SAE-CCMP][ESS]"), res("Cafe Free WiFi", "22:33:44:55:66:77", -83, 2462, "[ESS]")))
+        scan()
+        val info = ShadowWifiInfo.newInstance()
+        shadowOf(info).setBSSID("aa:bb:cc:00:00:02"); shadowOf(info).setRssi(-52)
+        shadowOf(wifi).setConnectionInfo(info)
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        fun wait(s: Long) = ShadowLooper.idleMainLooper(s, TimeUnit.SECONDS)
+        fun page(id: Int) = activity.findViewById<View>(id)
+        fun face(d: Float) = repeat(25) { activity.onHeading(d) }
+        wait(2)
+
+        // walk map: a loop around a home with the router at 6 m east, 3 m north
+        activity.showTab(1); face(0f); shot(activity, "tab-walk-start.png")
+        activity.walk.start(); activity.walk.label("Living room")
+        val rnd = Random(2)
+        // once around the home, then through the middle of it
+        for ((h, n) in listOf(0f to 14, 90f to 14, 180f to 14, 270f to 14, 45f to 14)) { face(h); if (h == 90f) activity.walk.label("Kitchen"); if (h == 180f) activity.walk.label("Office"); repeat(n) {
+            activity.walk.onStep()
+            val p = activity.walk.map.here
+            shadowOf(info).setRssi(level(p.x, p.y, 6.0, 3.0, rnd)); wait(1)
+        } }
+        assertEquals(70, activity.walk.map.steps)
+        val m = activity.walk.map
+        assertNotNull("${m.verdict().second} samples=${m.samples.size} end=${m.here.x},${m.here.y} fix=${m.locate()?.let { "${it.x},${it.y} r${it.radius}" }}", m.verdict().first)
+        assertTrue(texts(page(R.id.pageWalk)).contains("The router is probably"))
+        shot(activity, "tab-walk.png")
+
+        // the bedroom: the phone hops to another access point of the same network, then loses it altogether
+        face(270f); activity.walk.label("Bedroom")
+        shadowOf(info).setBSSID("aa:bb:cc:00:00:03"); shadowOf(info).setSSID("\"HomeNet\"")
+        repeat(4) { activity.walk.onStep(); shadowOf(info).setRssi(-74 - it); wait(1) }
+        shadowOf(info).setBSSID(null)
+        repeat(5) { activity.walk.onStep(); wait(3) }
+        assertTrue(texts(page(R.id.pageWalk)).contains("No WiFi here"))
+        assertNull(activity.walk.map.samples.last().rssi)
+        // a phone call: paused, saved, and it can go on
+        activity.walk.pause()
+        assertTrue(texts(page(R.id.pageWalk)).contains("Resume"))
+        assertEquals(activity.walk.map.steps, WalkMap.parse(app.getSharedPreferences("walk", 0).getString("map", null))!!.steps)
+        shot(activity, "tab-walk-paused.png")
+        activity.walk.javaClass.getDeclaredMethod("resume").apply { isAccessible = true }.invoke(activity.walk); activity.walk.stop()
+        assertTrue(texts(page(R.id.pageWalk)), texts(page(R.id.pageWalk)).contains("Weakest: Bedroom"))
+        shot(activity, "tab-walk-done.png")
+        shadowOf(info).setBSSID("aa:bb:cc:00:00:02"); wait(2)
+
+        activity.showTab(2)
+        for ((n, l) in listOf("Living room" to -48, "Kitchen" to -64, "Bedroom" to -77)) {
+            shadowOf(info).setRssi(l); wait(2); activity.rooms.start(n); wait(14)
+        }
+        assertEquals(listOf("Living room", "Kitchen", "Bedroom"), activity.rooms.rooms.map { it.name })
+        assertEquals(-77.0, activity.rooms.rooms.last().avg, 0.01)
+        shadowOf(info).setRssi(-66); activity.rooms.start("Bedroom"); wait(14)
+        assertTrue(texts(page(R.id.pageRooms)).contains("11 dB better than before"))
+        shot(activity, "tab-rooms.png")
+        shadowOf(info).setBSSID(null); wait(2)
+        activity.rooms.start("Garden"); wait(14)
+        assertTrue(activity.rooms.rooms.last().dead)
+        assertTrue(texts(page(R.id.pageRooms)).contains("Garden has no connection"))
+        shot(activity, "tab-rooms-dead.png")
+        shadowOf(info).setBSSID("aa:bb:cc:00:00:02")
+
+        scan(); shadowOf(info).setRssi(-52); wait(6)
+        activity.showTab(3); wait(1)
+        assertTrue(texts(page(R.id.pageChannels)), texts(page(R.id.pageChannels)).contains("Channel 11 is quieter"))
+        shot(activity, "tab-channels.png")
+        activity.showTab(4); wait(1)
+        activity.checks.show(NetResult(6.0, 0.0, 18.0, 0.0, 84.0, 390, true, -52))
+        assertTrue(texts(page(R.id.pageCheck)).contains("WPS is on"))
+        shot(activity, "tab-check.png")
+        @Suppress("DEPRECATION") activity.onBackPressed()
+        assertEquals(View.VISIBLE, page(R.id.pageRadar).visibility)
+        shot(activity, "tab-radar.png")
+        assertFalse(activity.isFinishing)
+    }
+
+    @Test fun refusingPermissionAsksOnlyOnce() {
+        val c = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        assertTrue(dialog.isShowing); dialog.dismiss()
+        repeat(3) { c.pause().resume() }
+        assertTrue(dialog === org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog())
+        val a = c.get()
+        assertEquals(View.VISIBLE, a.findViewById<View>(R.id.banner).visibility)
+        a.showTab(2); a.rooms.start("Kitchen")
+        assertTrue(texts(a.findViewById(R.id.pageRooms)).contains("Allow Location first"))
+        assertTrue(a.rooms.rooms.isEmpty())
+    }
+
+    @Test @Config(fontScale = 2f) fun largeTextStillFits() {
+        val app = RuntimeEnvironment.getApplication()
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.NEARBY_WIFI_DEVICES)
+        shadowOf(app.getSystemService(Context.LOCATION_SERVICE) as LocationManager).setLocationEnabled(true)
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        a.showTab(2); shot(a, "large-rooms.png")
+        fun small(v: View): List<String> = when {
+            !v.isShown -> emptyList()
+            v is ViewGroup -> (0 until v.childCount).flatMap { small(v.getChildAt(it)) }
+            (v is android.widget.Button || v is android.widget.EditText) && v.height < 43 * a.resources.displayMetrics.density -> listOf("${(v as TextView).text}${v.hint}: ${v.height}")
+            else -> emptyList()
+        }
+        assertEquals(emptyList<String>(), small(a.findViewById(R.id.pageRooms)))
+    }
+
+    private fun shot(activity: MainActivity, name: String) {
+        ShadowLooper.idleMainLooper()
+        val v = activity.findViewById<View>(R.id.shell)
+        val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+        Canvas(bmp).apply { drawColor(0xFF050F0A.toInt()); v.draw(this) }
+        File(System.getProperty("screenshotDir") ?: "build", name).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+}

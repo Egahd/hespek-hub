@@ -14,7 +14,7 @@ android {
         // CI passes an ever-increasing build number so the in-app updater knows what's newer.
         val build = System.getenv("RADAR_VERSION_CODE")?.toIntOrNull()
         versionCode = build ?: 3
-        versionName = if (build != null) "1.3.$build" else "1.2-local"
+        versionName = if (build != null) "1.4.$build" else "1.2-local"
     }
 
     buildFeatures { buildConfig = true }
@@ -64,6 +64,7 @@ kotlin {
 // If Robolectric's Android runtime jar has been pre-downloaded into
 // build/robolectric-deps (useful behind proxies), run it offline.
 tasks.withType<Test>().configureEach {
+    maxParallelForks = 2          // one JVM per test class
     val deps = layout.buildDirectory.dir("robolectric-deps").get().asFile
     if (deps.listFiles()?.any { it.name.endsWith(".jar") } == true) {
         systemProperty("robolectric.offline", "true")
