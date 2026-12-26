@@ -216,7 +216,7 @@ class WalkPage(a: Activity, box: LinearLayout, private val hasCompass: Boolean, 
         stats.visibility = if (map.steps > 0) View.VISIBLE else View.GONE
         stats.text = "${map.ssid.ifEmpty { "Hidden network" }} · ${map.steps} steps, about ${map.metres.roundToInt()} m" +
             if (map.accessPoints > 1) " · used ${map.accessPoints} access points" else ""
-        val rooms = map.roomSummary()
+        val rooms = map.summary()
         val share = !walking && !paused && log.isNotEmpty()
         send.visibility = if (share) View.VISIBLE else View.GONE; sendNote.visibility = send.visibility
         msg.text = when {
@@ -229,7 +229,7 @@ class WalkPage(a: Activity, box: LinearLayout, private val hasCompass: Boolean, 
             paused -> "Paused, because you left the app. Go back to where the arrow is, then tap Resume."
             map.steps == 0 && o == null -> "Connect to your WiFi first. The map follows the network you're on."
             map.steps == 0 -> "Walk through your home to see where the signal is strong, and where it dies."
-            else -> listOfNotNull(rooms, if (best != null) "The ring marks the strongest spot, usually near the router or an extender." else null).joinToString(" ")
+            else -> listOfNotNull(rooms, if (best != null) "The strongest spot is usually near the router or an extender." else null).joinToString(" ")
                 .ifEmpty { "Walk finished. It was too short to show much: try a longer one." }
         }
         view.contentDescription = "Map of your walk. " + listOfNotNull(rooms, msg.text).distinct().joinToString(" ")

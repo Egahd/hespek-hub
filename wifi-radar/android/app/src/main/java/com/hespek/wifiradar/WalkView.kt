@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.util.AttributeSet
 import android.view.View
@@ -56,19 +57,16 @@ class WalkView(ctx: Context, attrs: AttributeSet? = null) : View(ctx, attrs) {
         c.drawPath(path, line)
         for (s in m.samples) mark(c, sx(s.x), sy(s.y), s.rssi)
 
-        // start
         text.textSize = 12 * dp; text.textAlign = Paint.Align.CENTER
-        if (m.steps > 3) {
-            line.color = 0xFFA3C4B1.toInt(); line.strokeWidth = 2 * dp
-            c.drawCircle(sx(0.0), sy(0.0), 7 * dp, line)
-            label(c, "Start", sx(0.0), sy(0.0) + 22 * dp)
+        taken.clear()
+        fun ring(x: Float, y: Float, r: Float, color: Int, w: Float) {
+            line.color = color; line.strokeWidth = w * dp; c.drawCircle(x, y, r * dp, line)
+            taken.add(RectF(x - r * dp, y - r * dp, x + r * dp, y + r * dp))
         }
-        m.strongest()?.let { p ->
-            line.color = 0xFFFFFFFF.toInt(); line.strokeWidth = 2.5f * dp
-            c.drawCircle(sx(p.x), sy(p.y), 11 * dp, line)
-            label(c, "Strongest", sx(p.x), sy(p.y) + 27 * dp)
-        }
-        for (l in m.labels) label(c, l.name, sx(l.x), sy(l.y) - 12 * dp)
+        val best = m.strongest(); val worst = m.weakest()
+        if (m.steps > 3) ring(sx(0.0), sy(0.0), 7f, 0xFFA3C4B1.toInt(), 2f)
+        best?.let { ring(sx(it.x), sy(it.y), 11f, 0xFFFFFFFF.toInt(), 2.5f) }
+        worst?.let { ring(sx(it.x), sy(it.y), 11f, 0xFFFF7A66.toInt(), 2.5f) }
         // you
         val hx = sx(m.here.x); val hy = sy(m.here.y)
         val s = 11 * dp
@@ -76,6 +74,13 @@ class WalkView(ctx: Context, attrs: AttributeSet? = null) : View(ctx, attrs) {
         path.reset(); path.moveTo(hx, hy - s); path.lineTo(hx + s * 0.75f, hy + s * 0.8f); path.lineTo(hx, hy + s * 0.4f); path.lineTo(hx - s * 0.75f, hy + s * 0.8f); path.close()
         fill.color = if (walking) 0xFFFFFFFF.toInt() else 0xFFA3C4B1.toInt(); c.drawPath(path, fill)
         c.restore()
+        taken.add(RectF(hx - s, hy - s, hx + s, hy + s))
+        firstName = taken.size
+        // names last, each in the nearest free place
+        worst?.let { label(c, "Weakest", sx(it.x), sy(it.y)) }
+        best?.let { label(c, "Strongest", sx(it.x), sy(it.y)) }
+        for (l in m.places()) label(c, l.name, sx(l.x), sy(l.y))
+        if (m.steps > 3) label(c, "Start", sx(0.0), sy(0.0), needed = false)
 
         c.restore()
         // scale + north
@@ -116,12 +121,28 @@ class WalkView(ctx: Context, attrs: AttributeSet? = null) : View(ctx, attrs) {
         val KEY = listOf("Good" to -50, "Fair" to -65, "Weak" to -80, "None" to null)
     }
 
-    private fun label(c: Canvas, s: String, x: Float, y: Float) {
-        val w = text.measureText(s) / 2 + 5 * dp
-        val cx = x.coerceIn(w, width - w)
+    private val taken = ArrayList<RectF>()     // rings and arrow first, then names from [firstName] on
+    private var firstName = 0
+
+    /** Writes [s] beside a point without covering another name, a ring or the arrow; drops it if it isn't [needed]. */
+    private fun label(c: Canvas, s: String, x: Float, y: Float, needed: Boolean = true) {
+        val w = text.measureText(s) / 2 + 5 * dp; val h = 9 * dp
+        fun box(dx: Float, dy: Float): RectF {
+            val cx = (x + dx).coerceIn(w, width - w); val cy = (y + dy).coerceIn(HEAD + h, HEAD + width - h)
+            return RectF(cx - w, cy - h, cx + w, cy + h)
+        }
+        val spots = listOf(23f, 42f, 61f, 80f).flatMap { d ->
+            val v = d * dp; val side = w + (d - 9) * dp
+            listOf(box(0f, -v), box(0f, v), box(side, 0f), box(-side, 0f))
+        }
+        val r = spots.firstOrNull { b -> taken.none { RectF.intersects(it, b) } } ?: if (needed) spots[0] else return
+        taken.add(r)
         fill.color = 0xD904110A.toInt()
-        c.drawRoundRect(cx - w, y - 13 * dp, cx + w, y + 5 * dp, 5 * dp, 5 * dp, fill)
+        c.drawRoundRect(r, 5 * dp, 5 * dp, fill)
         text.color = 0xFFE6F5EC.toInt(); text.textAlign = Paint.Align.CENTER
-        c.drawText(s, cx, y, text)
+        c.drawText(s, r.centerX(), r.centerY() + 4 * dp, text)
     }
+
+    /** For tests: how many names cover another name, a ring or the arrow. */
+    internal fun overlaps() = (firstName until taken.size).sumOf { i -> (0 until i).count { RectF.intersects(taken[i], taken[it]) } }
 }

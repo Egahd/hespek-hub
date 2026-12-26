@@ -127,10 +127,27 @@ class FeaturesTest {
         m.label("Hall"); m.label("Bedroom")                      // tapped the wrong room, then the right one
         repeat(4) { m.step(0f); m.sample(-72, "b") }; repeat(8) { m.step(0f); m.sample(null) }
         assertEquals(2, m.accessPoints)
-        assertEquals("Weakest: Bedroom (no usable signal). Strongest: Lounge.", m.roomSummary())
+        assertEquals("Weakest: near Bedroom, no usable signal. Strongest: near Lounge.", m.summary())
         val c = WalkMap.parse(m.toJson())!!
         assertEquals(m.toJson(), c.toJson()); assertEquals(18, c.steps); assertNull(c.samples.last().rssi)
         assertNull(WalkMap.parse("broken")); assertNull(WalkMap.parse(null))
+    }
+
+    /** From the first real walk: two bedrooms were averaged into one "good" one, hiding the weak patch the map showed. */
+    @Test fun twoBedroomsAreNotOne() {
+        val m = WalkMap()
+        m.label("Bedroom"); repeat(3) { m.step(180f); m.sample(-66) }
+        m.label("Bedroom"); repeat(3) { m.step(180f); m.sample(-67) }           // same room again
+        repeat(20) { m.step(0f); m.sample(-55) }
+        m.label("Bedroom"); repeat(4) { m.step(0f); m.sample(-44) }
+        assertEquals(listOf("Bedroom", "Bedroom 2"), m.places().map { it.name })
+        assertEquals("Weakest: near Bedroom, fair signal. Strongest: near Bedroom 2.", m.summary())
+        assertTrue(WalkMap().apply { repeat(12) { step(0f); sample(-50) } }.summary()!!.startsWith("Good signal everywhere"))
+        val v = WalkView(RuntimeEnvironment.getApplication()).apply { map = m; heading = 30f }
+        v.measure(View.MeasureSpec.makeMeasureSpec(768, View.MeasureSpec.EXACTLY), 0); v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+        val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(Canvas(bmp))
+        File(System.getProperty("screenshotDir") ?: "build", "walk-two-bedrooms.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        assertEquals(0, v.overlaps())
     }
 
     // ---- channels
@@ -241,7 +258,7 @@ class FeaturesTest {
         assertEquals(activity.walk.map.steps, WalkMap.parse(app.getSharedPreferences("walk", 0).getString("map", null))!!.steps)
         shot(activity, "tab-walk-paused.png")
         activity.walk.javaClass.getDeclaredMethod("resume").apply { isAccessible = true }.invoke(activity.walk); activity.walk.stop()
-        assertTrue(texts(page(R.id.pageWalk)), texts(page(R.id.pageWalk)).contains("Weakest: Bedroom"))
+        assertTrue(texts(page(R.id.pageWalk)), texts(page(R.id.pageWalk)).contains("Weakest: near Kitchen, no usable signal"))
         shot(activity, "tab-walk-done.png")
         shadowOf(info).setBSSID("aa:bb:cc:00:00:02"); wait(2)
 

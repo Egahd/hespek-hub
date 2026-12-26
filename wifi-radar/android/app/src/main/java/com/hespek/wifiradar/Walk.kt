@@ -65,30 +65,51 @@ class WalkMap {
         labels.add(Label(name, here.x, here.y, samples.size))
     }
 
-    /** Average level per named room, best first. Spots without a connection count as [NO_SIGNAL]. */
-    fun roomLevels(): List<Pair<String, Double>> = labels.mapIndexed { i, l ->
-        l.name to samples.subList(l.from, labels.getOrNull(i + 1)?.from ?: samples.size)
-    }.groupBy({ it.first }, { it.second }).mapNotNull { (n, s) ->
-        s.flatten().takeIf { it.isNotEmpty() }?.let { v -> n to v.map { it.rssi?.toDouble() ?: NO_SIGNAL }.average() }
-    }.sortedByDescending { it.second }
+    /**
+     * The named rooms. Tapping "Bedroom" twice in one spot is one bedroom; tapping it in two places far
+     * apart is two, and averaging them would hide the bad one.
+     */
+    fun places(): List<Label> {
+        val out = ArrayList<Pair<String, Label>>()
+        for (l in labels) {
+            val same = out.filter { it.first == l.name }
+            if (same.any { hypot(it.second.x - l.x, it.second.y - l.y) <= SAME_ROOM }) continue
+            out.add(l.name to if (same.isEmpty()) l else Label("${l.name} ${same.size + 1}", l.x, l.y, l.from))
+        }
+        return out.map { it.second }
+    }
 
-    fun roomSummary(): String? {
-        val r = roomLevels()
-        if (r.size < 2) return null
-        val w = r.last()
-        return "Weakest: ${w.first} (${if (w.second < -90) "no usable signal" else qualityWord(w.second).lowercase()}). Strongest: ${r.first().first}."
+    private fun near(p: P): String? = places().map { it to hypot(it.x - p.x, it.y - p.y) }.filter { it.second <= 6 }.minByOrNull { it.second }?.first?.name
+
+    /** Says in words what the map shows: the same two spots, judged the same way. */
+    fun summary(): String? {
+        val (worst, level) = extreme(weakest = true) ?: return null
+        val top = extreme(weakest = false)?.first?.let { near(it) }
+        if (level > -60) return "Good signal everywhere you walked." + (top?.let { " Strongest near $it." } ?: "")
+        val where = near(worst)
+        val word = if (level < -90) "no usable signal" else "${qualityWord(level).lowercase()} signal"
+        return "Weakest: ${where?.let { "near $it" } ?: "the spot marked on the map"}, $word." +
+            if (top != null && top != where) " Strongest: near $top." else ""
     }
 
     val accessPoints: Int get() = samples.filter { it.rssi != null }.distinctBy { it.bssid }.size
 
-    /** The place with the best average over a 2 m circle, so one lucky reading doesn't win. (Readings come every second, up to 1.5 m apart.) */
-    fun strongest(): P? {
-        if (steps < 10) return null
-        val live = samples.filter { it.rssi != null }
-        return live.mapNotNull { s ->
-            live.filter { hypot(it.x - s.x, it.y - s.y) <= 2.0 }.takeIf { it.size >= 2 }?.let { s to it.map { n -> n.rssi!! }.average() }
-        }.maxByOrNull { it.second }?.first?.let { P(it.x, it.y) }
+    /**
+     * The best or worst place by average over a 2 m circle, so one odd reading doesn't decide it.
+     * (Readings come every second, up to 1.5 m apart.) No connection counts as [NO_SIGNAL].
+     */
+    private fun extreme(weakest: Boolean): Pair<P, Double>? {
+        if (steps < 10 || samples.none { it.rssi != null }) return null
+        val spots = samples.mapNotNull { s ->
+            samples.filter { hypot(it.x - s.x, it.y - s.y) <= 2.0 }.takeIf { it.size >= 2 }
+                ?.let { n -> P(s.x, s.y) to n.map { it.rssi?.toDouble() ?: NO_SIGNAL }.average() }
+        }
+        return if (weakest) spots.minByOrNull { it.second } else spots.maxByOrNull { it.second }
     }
+
+    fun strongest(): P? = extreme(weakest = false)?.first
+    /** Null when even the weakest spot is good. */
+    fun weakest(): P? = extreme(weakest = true)?.takeIf { it.second <= -60 }?.first
 
     fun toJson(): String = JSONObject().put("ssid", ssid).put("steps", steps)
         .put("trail", JSONArray().apply { trail.forEach { put(JSONArray().put(it.x).put(it.y)) } })
@@ -97,6 +118,7 @@ class WalkMap {
         .toString()
 
     companion object {
+        const val SAME_ROOM = 5.0        // metres; also absorbs the drift of a path made from steps
         const val STRIDE = 0.65
 
         fun parse(json: String?): WalkMap? = runCatching {
