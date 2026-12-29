@@ -140,7 +140,7 @@ fun Insights(onBack: (() -> Unit)? = null, onBadges: (() -> Unit)? = null) {
         } else {
             Card {
                 Text("$backPct%", color = P.Leaf, fontSize = 56.sp, fontWeight = FontWeight.Black, fontFamily = Fredoka)
-                Text("of pauses this week ended with you choosing not to open the app.", color = P.Muted, fontSize = 14.sp)
+                Text("of this week's pauses ended with you planting instead of opening the app.", color = P.Muted, fontSize = 14.sp)
             }
         }
 
@@ -163,8 +163,8 @@ fun Insights(onBack: (() -> Unit)? = null, onBadges: (() -> Unit)? = null) {
             Text("Last 7 days", color = P.Text, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                LegendItem(TurnedBack, "Turned back")
-                LegendItem(LetThrough, "Let through")
+                LegendItem(TurnedBack, "Planted")
+                LegendItem(LetThrough, "Let in")
             }
             Spacer(Modifier.height(12.dp))
             WeekBars(week, selected, onSelect = { selected = it }, modifier = Modifier.fillMaxWidth().height(170.dp))
@@ -180,7 +180,7 @@ fun Insights(onBack: (() -> Unit)? = null, onBadges: (() -> Unit)? = null) {
             val d = week[selected]
             Text(
                 "${d.label}: ${d.attempts} attempt${if (d.attempts == 1) "" else "s"} · " +
-                    "${d.back} turned back · ${d.opened} let through",
+                    "${d.back} planted · ${d.opened} let in",
                 color = P.Text, fontSize = 14.sp,
             )
             Text(

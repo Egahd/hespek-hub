@@ -59,14 +59,20 @@ fun ProSettings() {
 
     SectionIcon(Icons.Rounded.WorkspacePremium, P.Yellow, "Pro")
     Card {
+        val endsAt = remember(strict) { Prefs.strictEndsAt(c) }
         ToggleRow(
             Icons.Rounded.Lock, P.Orange, "Strict mode",
-            "No \"continue\" or timers. Only a typed emergency pass, twice a day.", strict,
-        ) { strict = it; Prefs.setStrict(c, it) }
+            if (endsAt > 0) "Ends ${java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault()).format(java.util.Date(endsAt))}. Switch on again to keep it."
+            else "No \"continue\" or timers, only a typed emergency pass twice a day. Turning it off takes 24 hours.",
+            strict && endsAt == 0L,
+        ) {
+            Prefs.setStrict(c, it)
+            strict = Prefs.strict(c) && Prefs.strictEndsAt(c) == 0L
+        }
         ToggleRow(Icons.Rounded.Vibration, P.Sky, "Haptics", "A little buzz on presses and wins.", haptics) {
             haptics = it; Prefs.setHaptics(c, it); if (it) Feedback.tick(c)
         }
-        ToggleRow(Icons.Rounded.MusicNote, P.Purple, "Win sounds", "A soft chime when you choose life (not in silent mode).", sounds) {
+        ToggleRow(Icons.Rounded.MusicNote, P.Purple, "Win sounds", "A soft chime on milestones (not in silent mode).", sounds) {
             sounds = it; Prefs.setSounds(c, it); if (it) Feedback.win(c, big = false)
         }
     }
@@ -156,6 +162,31 @@ fun ProSettings() {
                 color = P.Purple, icon = Icons.Rounded.Download,
             )
         }
+    }
+}
+
+/** The one thing the reclaimed time is for. Shown on every pause instead of a generic message. */
+@Composable
+fun AimCard() {
+    val c = LocalContext.current
+    var aim by remember { mutableStateOf(Prefs.aim(c)) }
+    WoodSign {
+        Text("What would you rather be doing?", color = Color(0xFFFFF6E4), fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = Fredoka)
+        Text(
+            "One concrete thing. It appears on every pause, so the choice is between the feed and this.",
+            color = Color(0xFFFFF6E4).copy(alpha = 0.92f), fontSize = 14.sp, lineHeight = 19.sp,
+        )
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(
+            value = aim, onValueChange = { aim = it.take(60); Prefs.setAim(c, aim.trim()) },
+            singleLine = true, placeholder = { Text("e.g. finish the Hespek report", color = P.Muted) },
+            shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = P.Gold, unfocusedBorderColor = Color.Transparent,
+                focusedContainerColor = P.Surface, unfocusedContainerColor = P.Surface,
+                focusedTextColor = P.Text, unfocusedTextColor = P.Text,
+            ),
+        )
     }
 }
 

@@ -55,10 +55,21 @@ object Prefs {
     fun kOpens(pkg: String, day: String = today()) = "opens_${pkg}_$day"
     const val K_BACK_TOTAL = "back_total"
 
-    fun choseLife(c: Context, pkg: String? = null) {
-        inc(c, kBack())
-        inc(c, K_BACK_TOTAL)
-        if (pkg != null) log(c, pkg, BACK)
+    /**
+     * Counts a real turn-back from a feed app. Only a turn-back from an actual app counts, and
+     * a repeat on the same app within 10 minutes doesn't count again, so the garden, the
+     * streak and Insights measure behaviour, not button presses.
+     */
+    fun choseLife(c: Context, pkg: String) {
+        val now = System.currentTimeMillis()
+        val key = "cl_last_$pkg"
+        val repeat = now - sp(c).getLong(key, 0L) < 10 * 60_000L
+        sp(c).edit().putLong(key, now).apply()
+        log(c, pkg, BACK)
+        if (!repeat) {
+            inc(c, kBack())
+            inc(c, K_BACK_TOTAL)
+        }
         PresenceWidget.refresh(c)
     }
 
@@ -192,9 +203,30 @@ object Prefs {
     fun sounds(c: Context) = sp(c).getBoolean("sounds", true)
     fun setSounds(c: Context, v: Boolean) = sp(c).edit().putBoolean("sounds", v).apply()
 
-    // ── Pro: strict mode (no "continue"; only a typed emergency pass, twice a day)
-    fun strict(c: Context) = sp(c).getBoolean("strict", false)
-    fun setStrict(c: Context, v: Boolean) = sp(c).edit().putBoolean("strict", v).apply()
+    // ── Pro: strict mode (no "continue"; only a typed emergency pass, twice a day).
+    // Turning it off takes 24 hours, so it's a real commitment and not a one-tap exit.
+    private const val STRICT_COOLDOWN_MS = 24L * 3600 * 1000
+    fun strict(c: Context): Boolean {
+        if (!sp(c).getBoolean("strict", false)) return false
+        val offAt = sp(c).getLong("strict_off_at", 0L)
+        if (offAt in 1..System.currentTimeMillis()) {
+            sp(c).edit().putBoolean("strict", false).putLong("strict_off_at", 0L).apply()
+            return false
+        }
+        return true
+    }
+    /** When strict mode is set to end, or 0 if it isn't ending. */
+    fun strictEndsAt(c: Context) = if (strict(c)) sp(c).getLong("strict_off_at", 0L) else 0L
+    fun setStrict(c: Context, v: Boolean) {
+        if (v) sp(c).edit().putBoolean("strict", true).putLong("strict_off_at", 0L).apply()
+        else if (strict(c) && strictEndsAt(c) == 0L) {
+            sp(c).edit().putLong("strict_off_at", System.currentTimeMillis() + STRICT_COOLDOWN_MS).apply()
+        }
+    }
+
+    // ── Your aim: what you'd rather be doing with the time (shown on every pause)
+    fun aim(c: Context): String = sp(c).getString("aim", "") ?: ""
+    fun setAim(c: Context, v: String) = sp(c).edit().putString("aim", v).apply()
     const val EMERGENCY_PER_DAY = 2
     fun emergenciesLeft(c: Context) = EMERGENCY_PER_DAY - get(c, "emerg_${today()}")
     fun useEmergency(c: Context) = inc(c, "emerg_${today()}")

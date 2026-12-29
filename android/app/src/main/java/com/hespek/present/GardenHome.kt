@@ -83,10 +83,11 @@ fun reducedMotion(c: android.content.Context): Boolean = try {
 /**
  * The living garden: sky that follows the time of day (night in dark mode), drifting clouds
  * or fireflies, hills, a fence and a garden bed with one plant for every "no thanks" today.
- * Garden extras appear with your level: pond (3), tree (5), stone path (7), flower bushes (9).
+ * What lasts grows from good days (days you stayed in control), not points:
+ * pond (3 good days), tree (7), stone path (14), flower bushes (30).
  */
 @Composable
-fun GardenScene(planted: Int, level: Int, wilting: Boolean, growNew: Boolean, modifier: Modifier = Modifier) {
+fun GardenScene(planted: Int, goodDays: Int, wilting: Boolean, growNew: Boolean, modifier: Modifier = Modifier) {
     val c = LocalContext.current
     val still = remember { reducedMotion(c) }
     val sky = skyNow(P.dark)
@@ -153,8 +154,8 @@ fun GardenScene(planted: Int, level: Int, wilting: Boolean, growNew: Boolean, mo
         }
         drawPath(front, if (night) Color(0xFF2F4A35) else Color(0xFF7FB069))
 
-        // Tree (level 5+)
-        if (level >= 5) {
+        // Tree (7 good days)
+        if (goodDays >= 7) {
             val tx = w * 0.12f
             val ty = bedY - h * 0.12f
             drawRoundRect(Color(0xFF7C5230), Offset(tx - w * 0.015f, ty - h * 0.16f), Size(w * 0.03f, h * 0.17f))
@@ -175,12 +176,12 @@ fun GardenScene(planted: Int, level: Int, wilting: Boolean, growNew: Boolean, mo
         drawRect(wood, Offset(0f, fenceY + h * 0.015f), Size(w, h * 0.012f))
         drawRect(wood, Offset(0f, fenceY + h * 0.045f), Size(w, h * 0.012f))
 
-        // Pond (level 3+)
-        if (level >= 3) {
+        // Pond (3 good days)
+        if (goodDays >= 3) {
             drawOval(if (night) Color(0xFF3B5B7A) else Color(0xFF6FB6CF), Offset(w * 0.7f, bedY - h * 0.02f), Size(w * 0.22f, h * 0.05f))
         }
-        // Stone path (level 7+)
-        if (level >= 7) {
+        // Stone path (14 good days)
+        if (goodDays >= 14) {
             for (i in 0 until 4) drawOval(
                 if (night) Color(0xFF555A6E) else Color(0xFFCFC6B4),
                 Offset(w * (0.62f - i * 0.05f), h * (0.9f + i * 0.025f)), Size(w * 0.06f, h * 0.018f),
@@ -217,8 +218,8 @@ fun GardenScene(planted: Int, level: Int, wilting: Boolean, growNew: Boolean, mo
             plant(Offset(x, y), scale, kind, wilting, night, if (still) 0f else sin(time * 2 * PI.toFloat() * 20 + i).toFloat())
         }
 
-        // Flower bushes (level 9+)
-        if (level >= 9) {
+        // Flower bushes (30 good days)
+        if (goodDays >= 30) {
             listOf(0.72f, 0.9f).forEach { bx ->
                 drawCircle(if (night) Color(0xFF2F5236) else Color(0xFF5E9B50), w * 0.045f, Offset(w * bx, bedY + h * 0.04f))
                 drawCircle(Color(0xFFF2B33D), w * 0.012f, Offset(w * bx - w * 0.015f, bedY + h * 0.03f))
@@ -350,7 +351,8 @@ internal fun GardenHome(refresh: Int, onChanged: () -> Unit, go: (Screen) -> Uni
     }
     val wilting = remember(refresh) { Prefs.wilting(c) }
     val streak = remember(refresh) { Prefs.streak(c) }
-    val level = remember(refresh) { Game.level(c) }
+    val goodDays = remember(refresh) { Streak.goodDays(c) }
+    val baseline = remember(refresh) { Streak.baselineMinutes(c) }
     val goal = remember(refresh) { Prefs.dailyGoal(c) }
     val used = remember(refresh) { Allowance.totalGuardedMinutes(c) }
     val quests = remember(refresh) { Game.todaysQuests() }
@@ -369,11 +371,11 @@ internal fun GardenHome(refresh: Int, onChanged: () -> Unit, go: (Screen) -> Uni
     Column(Modifier.fillMaxSize().background(P.Bg)) {
         // The garden fills whatever space the sign and packets leave.
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            GardenScene(back, level, wilting, growNew, Modifier.fillMaxSize())
+            GardenScene(back, goodDays, wilting, growNew, Modifier.fillMaxSize())
             Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SceneChip("$streak ${if (streak == 1) "day" else "days"}", Icons.Rounded.LocalFireDepartment) { go(Screen.INSIGHTS) }
-                    SceneChip("Level $level · ${Game.title(level)}", Icons.Rounded.Star) { go(Screen.BADGES) }
+                    SceneChip("$goodDays good ${if (goodDays == 1) "day" else "days"}", Icons.Rounded.Yard) { go(Screen.BADGES) }
                     Spacer(Modifier.weight(1f))
                     SceneChip(if (enabled && ready) "On" else "Off", if (enabled && ready) Icons.Rounded.Shield else Icons.Rounded.GppMaybe) {
                         go(Screen.SETTINGS)
@@ -388,7 +390,6 @@ internal fun GardenHome(refresh: Int, onChanged: () -> Unit, go: (Screen) -> Uni
         }
 
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 10.dp)) {
-            UpdateCard(inSettings = false)
             when {
                 setupLeft > 0 && !ready -> {
                     Banner("Finish setup · $setupLeft step${if (setupLeft == 1) "" else "s"} left", "So Present can step in when a feed opens.") {
@@ -406,14 +407,22 @@ internal fun GardenHome(refresh: Int, onChanged: () -> Unit, go: (Screen) -> Uni
                 }
             }
 
+            // The sign leads with the outcome that matters: time in feeds, against your start.
             WoodSign {
-                Text(
-                    if (back == 0) "Nothing planted yet today" else "You planted $back today",
-                    color = Color(0xFFFFF6E4), fontSize = 22.sp, fontWeight = FontWeight.Bold, fontFamily = Fredoka,
-                )
+                val headline = when {
+                    used == null -> if (back == 0) "Nothing planted yet today" else "$back planted today"
+                    baseline != null && baseline > 0 -> {
+                        val pct = ((baseline - used) * 100 / baseline).toInt()
+                        "Feeds today: $used min · " + if (pct >= 0) "$pct% under your start" else "${-pct}% over your start"
+                    }
+                    goal > 0 -> "Feeds today: $used of $goal min"
+                    else -> "Feeds today: $used min"
+                }
+                Text(headline, color = Color(0xFFFFF6E4), fontSize = 21.sp, fontWeight = FontWeight.Bold, fontFamily = Fredoka)
                 val detail = buildList {
-                    add(if (back == 0) "Turn back from a feed to plant a seed" else "$opened let in")
-                    if (goal > 0 && used != null) add("$used of $goal min in feeds")
+                    add(if (back == 0) "Nothing planted yet" else "$back planted")
+                    add("$opened let in")
+                    if (baseline == null && used != null) add("your start is measured over your first 3 days")
                 }.joinToString(" · ")
                 Text(detail, color = Color(0xFFFFF6E4).copy(alpha = 0.92f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
@@ -471,6 +480,7 @@ fun SetupAndGate(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Un
     val enabled = remember(refresh) { Prefs.isEnabled(c) }
     val ready = (usage || instant) && overlay
     val guardedCount = remember(refresh) { Prefs.guarded(c).size }
+    val strict = remember(refresh) { Prefs.strict(c) }
 
     WoodSign {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -478,12 +488,13 @@ fun SetupAndGate(refresh: Int, onChanged: () -> Unit, askNotifications: () -> Un
                 Text("Mindful gate", color = Color(0xFFFFF6E4), fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = Fredoka)
                 Text(
                     if (!ready) "Finish setup below to turn it on"
+                    else if (enabled && strict) "Watching $guardedCount apps · locked by strict mode"
                     else if (enabled) "Watching $guardedCount apps${if (instant) " · instant" else ""}" else "Off",
                     color = Color(0xFFFFF6E4).copy(alpha = 0.92f), fontSize = 14.sp,
                 )
             }
             Switch(
-                checked = enabled && ready, enabled = ready,
+                checked = enabled && ready, enabled = ready && !(enabled && strict),
                 onCheckedChange = { on ->
                     Prefs.setEnabled(c, on)
                     if (on) GuardService.start(c) else GuardService.stop(c)

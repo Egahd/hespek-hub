@@ -82,6 +82,8 @@ internal fun SettingsScreen(go: (Screen) -> Unit, refresh: Int = 0, onChanged: (
     ) {
         Text("Settings", color = P.Text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Fredoka)
         Spacer(Modifier.height(16.dp))
+        AimCard()
+        Spacer(Modifier.height(16.dp))
         SetupAndGate(refresh, onChanged, askNotifications)
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

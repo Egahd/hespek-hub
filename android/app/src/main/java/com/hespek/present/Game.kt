@@ -76,11 +76,6 @@ object Game {
         return (x - a).toFloat() / (b - a) to (b - x)
     }
 
-    val TITLES = listOf(
-        "Scroller", "Noticer", "Pauser", "Chooser", "Surfer", "Grounded", "Present",
-        "Focused", "Free", "Unhooked", "Zen", "Legend",
-    )
-    fun title(level: Int) = TITLES[(level - 1).coerceIn(0, TITLES.lastIndex)]
 
     // ── Anti-farming rules: XP should reward real resistance, not opening an app on purpose.
     private val TURN_BACKS = setOf(Act.BACK, Act.PLAN, Act.FOCUS_HELD, Act.BEDTIME_HELD)

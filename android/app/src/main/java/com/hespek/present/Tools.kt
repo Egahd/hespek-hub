@@ -140,7 +140,6 @@ fun UrgeSurfScreen(onBack: () -> Unit) {
         val celebrate = LocalCelebrate.current
         UrgeSurf(onDone = { passed ->
             if (passed) {
-                Prefs.choseLife(c)
                 celebrate(Game.award(c, Game.Act.SURF), "Urge surfed!")
             }
             onBack()

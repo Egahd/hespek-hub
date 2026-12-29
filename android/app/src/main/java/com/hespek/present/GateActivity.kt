@@ -114,6 +114,7 @@ class GateActivity : ComponentActivity() {
                     quick = quick,
                     askDuration = Prefs.askDuration(this),
                     strict = Prefs.strict(this),
+                    aim = Prefs.aim(this),
                     emergenciesLeft = Prefs.emergenciesLeft(this),
                     onEmergency = {
                         Prefs.useEmergency(this)
@@ -212,6 +213,7 @@ private fun GateScreen(
     quick: Boolean,
     askDuration: Boolean,
     strict: Boolean,
+    aim: String,
     emergenciesLeft: Int,
     onEmergency: () -> Unit,
     onLife: (Game.Act) -> Game.Reward,
@@ -220,10 +222,19 @@ private fun GateScreen(
 ) {
     var reward by remember { mutableStateOf<Game.Reward?>(null) }
     var rewardTitle by remember { mutableStateOf("") }
+    var done by remember { mutableStateOf(false) }
     fun life(act: Game.Act) {
-        if (reward != null) return
-        rewardTitle = act.label + "!"
-        reward = onLife(act)
+        if (done) return
+        done = true
+        val r = onLife(act)
+        // An adult saying no doesn't need a party: go straight home, where the seed drops into
+        // the garden. Only a real milestone (level-up or a new badge) gets a celebration.
+        if (r.leveledUp || r.badges.isNotEmpty()) {
+            rewardTitle = act.label
+            reward = r
+        } else {
+            onFinish()
+        }
     }
     val held = when (mode) {
         GateActivity.MODE_FOCUS -> Game.Act.FOCUS_HELD
@@ -292,9 +303,6 @@ private fun GateScreen(
             // Header chips
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("Present", P.Surface, icon = Icons.Rounded.Spa, iconTint = P.Leaf)
-                if (mode == GateActivity.MODE_NORMAL) {
-                    Chip("#$attempts in 24h", if (attempts >= 5) P.Orange else P.SurfaceHi)
-                }
             }
             Spacer(Modifier.height(10.dp))
             Text(
@@ -347,23 +355,42 @@ private fun GateScreen(
                         }
 
                         Step.QUICK -> {
-                            SeedGrowing(1f, Modifier.size(200.dp, 210.dp))
+                            // Two choices, and an aim: what you said you'd rather be doing.
+                            SeedGrowing(1f, Modifier.size(180.dp, 190.dp))
                             Spacer(Modifier.height(8.dp))
-                            Text(
-                                "Your seed is ready", color = P.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold, fontFamily = Fredoka,
-                                textAlign = TextAlign.Center,
-                            )
+                            if (aim.isNotBlank()) {
+                                Text("You said you'd rather", color = P.Muted, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                                Text(
+                                    aim, color = P.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = Fredoka,
+                                    textAlign = TextAlign.Center, lineHeight = 34.sp,
+                                )
+                            } else {
+                                Text(
+                                    "Your seed is ready", color = P.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold, fontFamily = Fredoka,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
                             Text(
                                 "${ordinal(attempts)} try at $label in the last 24 hours",
                                 color = if (attempts >= 5) P.Sun else P.Muted, fontSize = 16.sp, fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center,
                             )
-                            Spacer(Modifier.height(18.dp))
-                            PlanCard(plan, onFollow = { life(Game.Act.PLAN) })
-                            Spacer(Modifier.height(14.dp))
-                            ChunkyButton("Plant it in my garden", onClick = { life(held) }, icon = Icons.Rounded.Spa)
-                            Spacer(Modifier.height(10.dp))
-                            ChunkyOutline("Surf the urge (60 s)", onClick = { step = Step.URGE }, icon = Icons.Rounded.Waves)
+                            Spacer(Modifier.height(20.dp))
+                            // If you made an if-then plan for this moment, planting it *is* following the plan.
+                            ChunkyButton(
+                                "Plant it",
+                                onClick = { life(if (plan != null) Game.Act.PLAN else held) },
+                                icon = Icons.Rounded.Spa,
+                            )
+                            if (plan != null) {
+                                Text(plan, color = P.Muted, fontSize = 14.sp, textAlign = TextAlign.Center, lineHeight = 19.sp,
+                                    modifier = Modifier.padding(top = 8.dp))
+                            }
+                            if (attempts >= 3) {
+                                Spacer(Modifier.height(10.dp))
+                                ChunkyOutline("Strong urge? Surf it (60 s)", onClick = { step = Step.URGE }, icon = Icons.Rounded.Waves)
+                            }
                             TextButton(onClick = stepAfterContinue, modifier = Modifier.heightIn(min = 48.dp)) {
                                 Text(if (strict) "Emergency…" else "Open $label anyway", color = P.Muted, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                             }

@@ -347,8 +347,7 @@ private fun Grounding(onDone: () -> Unit) {
             Text("Notice how your body feels now compared to a minute ago.", color = P.Muted, fontSize = 15.sp, textAlign = TextAlign.Center)
             Spacer(Modifier.height(32.dp))
             val celebrate = LocalCelebrate.current
-            ChunkyButton("Grow a leaf & finish", icon = Icons.Rounded.Spa, onClick = {
-                Prefs.choseLife(c)
+            ChunkyButton("Finish", icon = Icons.Rounded.Check, onClick = {
                 celebrate(Game.award(c, Game.Act.GROUND), "Grounded!")
                 onDone()
             })

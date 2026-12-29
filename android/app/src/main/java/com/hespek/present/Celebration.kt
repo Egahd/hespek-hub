@@ -118,7 +118,9 @@ fun CelebrationOverlay(reward: Game.Reward, title: String, onDone: () -> Unit, a
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDone),
         contentAlignment = Alignment.Center,
     ) {
-        if (reward.xp >= 10 || reward.leveledUp) Confetti(Modifier.fillMaxSize())
+        val big = reward.leveledUp || reward.badges.isNotEmpty()
+        val still = remember { reducedMotion(c) }
+        if (big && !still) Confetti(Modifier.fillMaxSize())
         Column(
             Modifier
                 .padding(28.dp)
@@ -128,7 +130,7 @@ fun CelebrationOverlay(reward: Game.Reward, title: String, onDone: () -> Unit, a
             Card {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(contentAlignment = Alignment.Center) {
-                        if (reward.xp >= 10 || reward.leveledUp) Sunburst(if (reward.leveledUp) P.Purple else P.Orange, Modifier.size(150.dp))
+                        if (big && !still) Sunburst(if (reward.leveledUp) P.Purple else P.Orange, Modifier.size(150.dp))
                         IconBadge(
                             if (reward.leveledUp) Icons.Rounded.Celebration else if (reward.xp >= 10) Icons.Rounded.AutoAwesome else Icons.Rounded.FitnessCenter,
                             if (reward.leveledUp) P.Purple else if (reward.xp >= 10) P.Orange else P.Sky,
@@ -151,7 +153,7 @@ fun CelebrationOverlay(reward: Game.Reward, title: String, onDone: () -> Unit, a
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         LevelBadge(levelNow, 44)
                         Column(Modifier.weight(1f)) {
-                            Text("Level $levelNow · ${Game.title(levelNow)}", color = P.Text, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("Level $levelNow", color = P.Text, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                             Spacer(Modifier.height(4.dp))
                             FatBar(bar.value, P.LeafDeep, animate = false)
                         }

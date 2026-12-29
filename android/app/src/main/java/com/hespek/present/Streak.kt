@@ -9,8 +9,8 @@ import java.util.Locale
 /**
  * Streak = consecutive "present days". A day counts when Present was watching and
  *  - you stayed within your daily goal for feed apps (if you set one), or
- *  - with no goal: you let feeds in no more often than you turned back.
- * A day where you never reached for a feed at all counts too.
+ *  - with no goal: you spent at least 30% less time in feeds than your first days, or
+ *  - before your first days are measured: you let feeds in no more often than you turned back.
  */
 object Streak {
     private fun sp(c: Context) = c.getSharedPreferences("present", Context.MODE_PRIVATE)
@@ -46,12 +46,16 @@ object Streak {
 
         val from = startOf(cal)
         val to = if (today) System.currentTimeMillis() else from + 24L * 3600 * 1000
+        // A good day is judged on minutes, not taps: within your goal, or (no goal) at least
+        // 30% under your starting average once that's known. Only before either exists does
+        // it fall back to "let in no more often than you turned back".
         val goal = Prefs.dailyGoal(c)
-        val minutes = if (goal > 0) guardedMinutes(c, from, to) else null
-        val ok = if (goal > 0 && minutes != null) {
-            minutes <= goal
-        } else {
-            Prefs.get(c, "opened_$day") <= Prefs.get(c, Prefs.kBack(day))
+        val minutes = guardedMinutes(c, from, to)
+        val base = if (goal > 0) null else baselineMinutes(c)
+        val ok = when {
+            goal > 0 && minutes != null -> minutes <= goal
+            base != null && base > 0 && minutes != null -> minutes <= base * 7 / 10
+            else -> Prefs.get(c, "opened_$day") <= Prefs.get(c, Prefs.kBack(day))
         }
         // Past days are final; remember the verdict (usage history doesn't last forever).
         if (!today) sp(c).edit().putInt("dayok_$day", if (ok) 1 else 0).apply()
@@ -70,5 +74,33 @@ object Streak {
             if (dayOk(c, cal) == true) n++ else break
         }
         return n
+    }
+
+    private fun activeDays(c: Context): List<String> =
+        sp(c).all.keys.filter { it.startsWith("active_") }.map { it.removePrefix("active_") }.sorted()
+
+    /**
+     * Your starting point: average minutes a day in guarded apps over your first 3 days with
+     * Present on. Fixed once those days are over (so it never drifts). null until known.
+     */
+    fun baselineMinutes(c: Context): Long? {
+        sp(c).getLong("baseline_min", -1L).let { if (it >= 0) return it }
+        val days = activeDays(c).filter { it != Prefs.today() }.take(3)
+        if (days.isEmpty()) return null
+        val minutes = days.mapNotNull { d ->
+            val cal = Calendar.getInstance().apply { time = fmt.parse(d)!! }
+            val from = startOf(cal)
+            guardedMinutes(c, from, from + 24L * 3600 * 1000)
+        }
+        if (minutes.isEmpty()) return null
+        val avg = minutes.sum() / minutes.size
+        if (days.size == 3) sp(c).edit().putLong("baseline_min", avg).apply()
+        return avg
+    }
+
+    /** Days Present watched where you stayed in control. The garden's lasting features grow from these. */
+    fun goodDays(c: Context): Int = activeDays(c).count { d ->
+        val cal = Calendar.getInstance().apply { time = fmt.parse(d)!! }
+        dayOk(c, cal) == true
     }
 }

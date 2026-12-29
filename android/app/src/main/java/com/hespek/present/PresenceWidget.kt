@@ -30,7 +30,7 @@ class PresenceWidget : AppWidgetProvider() {
             val wilting = Prefs.wilting(c)
             val views = RemoteViews(c.packageName, R.layout.widget_plant)
             views.setImageViewBitmap(R.id.widget_plant, PlantRenderer.bitmap(360, stage, back, wilting))
-            views.setTextViewText(R.id.widget_count, if (back == 0) "Be here" else "Chose life ×$back")
+            views.setTextViewText(R.id.widget_count, if (back == 0) "Be here" else "$back planted")
             views.setTextViewText(R.id.widget_sub, Prefs.STAGES[stage] + if (wilting) " · thirsty" else "")
             val open = PendingIntent.getActivity(
                 c, 1, Intent(c, MainActivity::class.java),

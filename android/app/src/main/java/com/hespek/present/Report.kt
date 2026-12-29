@@ -123,21 +123,26 @@ fun MonthReport() {
                 Text("${d.label}: ${d.minutes} min", color = P.Text, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                 val tracked = list.dropLast(1).filter { it.minutes > 0 }
                 val avg = if (tracked.isEmpty()) 0 else tracked.sumOf { it.minutes } / tracked.size
-                val firstWeek = list.take(7).sumOf { it.minutes }
-                val lastWeek = list.takeLast(8).dropLast(1).sumOf { it.minutes }
+                // The honest test (IDEAS.md): your last 7 days against your first 3 days with Present.
+                val baseline = Streak.baselineMinutes(c)
+                val lastWeekAvg = list.takeLast(8).dropLast(1).let { w -> if (w.isEmpty()) 0L else w.sumOf { it.minutes } / w.size }
                 Column(Modifier.padding(top = 6.dp)) {
                     Text("Average: $avg min/day", color = P.Muted, fontSize = 13.sp)
                     if (goal > 0) {
                         val under = list.dropLast(1).count { it.minutes <= goal }
                         Text("Under your $goal-min goal on $under of 29 days (dashed line)", color = P.Muted, fontSize = 13.sp)
                     }
-                    if (firstWeek > 0 && lastWeek > 0) {
-                        val change = ((lastWeek - firstWeek) * 100 / firstWeek)
+                    if (baseline != null && baseline > 0) {
+                        val change = ((lastWeekAvg - baseline) * 100 / baseline)
                         Text(
-                            if (change <= 0) "Last 7 days: ${-change}% less than your first week here"
-                            else "Last 7 days: $change% more than your first week here",
-                            color = if (change <= 0) P.Leaf else P.Sun, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                            (if (change <= 0) "Last 7 days: ${-change}% less than when you started"
+                            else "Last 7 days: $change% more than when you started") +
+                                " ($lastWeekAvg vs $baseline min/day)",
+                            color = if (change <= -30) P.Leaf else P.Sun, fontSize = 15.sp, fontWeight = FontWeight.Bold,
                         )
+                        Text(if (change <= -30) "That's the 30% you aimed for." else "The aim is 30% less.", color = P.Muted, fontSize = 13.sp)
+                    } else {
+                        Text("Your starting point is measured over your first 3 days.", color = P.Muted, fontSize = 13.sp)
                     }
                     Text("Tap a bar to see that day.", color = P.Muted, fontSize = 12.sp)
                 }

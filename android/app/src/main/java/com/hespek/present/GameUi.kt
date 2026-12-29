@@ -49,8 +49,7 @@ fun LevelCard(refresh: Int) {
             LevelBadge(level, 60)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text("Level $level", color = P.Sun, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text(Game.title(level), color = P.Text, fontSize = 24.sp, fontWeight = FontWeight.Black, fontFamily = Fredoka)
+                Text("Level $level", color = P.Text, fontSize = 24.sp, fontWeight = FontWeight.Black, fontFamily = Fredoka)
                 Spacer(Modifier.height(6.dp))
                 FatBar(frac, P.LeafDeep)
                 Text(

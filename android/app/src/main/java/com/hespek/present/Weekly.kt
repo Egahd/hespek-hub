@@ -50,7 +50,7 @@ object Weekly {
     fun lines(s: Summary): List<String> {
         if (s.attempts == 0) return listOf("A quiet week — no pauses at all. Either you're doing great, or Present isn't switched on.")
         val out = mutableListOf<String>()
-        out += "You reached for a feed ${s.attempts} time${if (s.attempts == 1) "" else "s"} and turned back ${s.back}" +
+        out += "You reached for a feed ${s.attempts} time${if (s.attempts == 1) "" else "s"} and planted ${s.back} instead" +
             (s.backPct?.let { " ($it%)." } ?: ".")
         if (s.topApp != null) out += "${s.topApp} pulled hardest: ${s.topAppAttempts} attempt${if (s.topAppAttempts == 1) "" else "s"}."
         if (s.peakHour != null) out += "Your riskiest hour was around ${"%02d".format(s.peakHour)}:00 — plan something real for then."
@@ -63,7 +63,8 @@ object Weekly {
         val buddy = Prefs.buddy(c)
         val text = (if (buddy.isNotBlank()) "Hey $buddy, my week with Present:\n" else "My week with Present:\n") +
             lines(summary(c)).joinToString("\n") { "• $it" } +
-            "\nStreak: ${Prefs.streak(c)} day(s) · Level ${Game.level(c)}"
+            "\nStreak: ${Prefs.streak(c)} good day(s)" +
+            (Streak.baselineMinutes(c)?.let { base -> Allowance.totalGuardedMinutes(c)?.let { t -> "\nFeeds today: $t min (I started at $base min/day)" } } ?: "")
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
         return Intent.createChooser(send, if (buddy.isNotBlank()) "Send your week to $buddy" else "Share your week")
     }
